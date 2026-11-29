@@ -1,4 +1,5 @@
 #include "ETGame.h"
+#include "Misc/ScopeExit.h"
 #include "ETGeology.h"
 #include "ETAgentMovement.h"
 #include "ETCombat.h"
@@ -33,7 +34,7 @@ void AETAgent::UpdatePresence(FVector Viewer)
 {
     const double Distance=FVector::DistSquared2D(GetActorLocation(),Viewer);
     const bool Present=Awake()&&Distance<FMath::Square(World->State->ViewDistance*100.+5000.);
-    if(!Present)BearWindup=0;
+    if(!Present){BearWindup=0;SetDroneCharge(0);}
     if(!Present||Distance>=FMath::Square(14000.)) AlertHold=0;
     SetActorHiddenInGame(!Present);
     SetActorEnableCollision(Present);
@@ -76,6 +77,13 @@ void AETAgent::Configure(AETWorld* InWorld,const FString& InId,const FString& In
     M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/EARTHtotaled/Art/")+Asset+TEXT(".")+Asset)));
     World->DressMesh(M,Kind==TEXT("robot")?TEXT("Rust"):TEXT("Hide")); M->SetCollisionProfileName(TEXT("BlockAll")); Parts.Add(M);
     if(Kind==TEXT("bear"))AttachBearLegs();
+    FitMotion();
+    if(Kind==TEXT("drone")){
+        ChargeLamp=NewObject<UStaticMeshComponent>(this);ChargeLamp->SetupAttachment(Pivot);
+        ChargeLamp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+        ChargeLamp->SetRelativeLocation(FVector(29,0,12));ChargeLamp->SetMaterial(0,World->Material(TEXT("CircuitLight")));
+        ChargeLamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);ChargeLamp->RegisterComponent();SetDroneCharge(0);
+    }
     SetActorTickInterval(.04f);
     UpdatePresence(UGameplayStatics::GetPlayerPawn(this,0)?UGameplayStatics::GetPlayerPawn(this,0)->GetActorLocation():World->State->Position);
 }
@@ -89,7 +97,7 @@ void AETAgent::Fly(float D,AETCharacter* Player,AETAgent* Enemy)
     const bool InRange=To.SizeSquared()<=FMath::Square(8500.);
     const bool CanEngage=Relay||Enemy||Player->EnemyReacquireTime<=0;
     UpdateAlert(InRange&&CanEngage,!Relay&&!Enemy,D);
-    if(!InRange){ETAgentMovement::Patrol(*this,D);return;}
+    if(!InRange){SetDroneCharge(0);ETAgentMovement::Patrol(*this,D);return;}
     const FVector Radial=To.GetSafeNormal2D();
     const double Hand=Id.EndsWith(TEXT("1"))?-1.:1.;
     const FVector Orbit(-Radial.Y*Hand,Radial.X*Hand,0);
@@ -103,17 +111,29 @@ void AETAgent::Fly(float D,AETCharacter* Player,AETAgent* Enemy)
     ETAgentMovement::Face(*this,To,D);
     FCollisionQueryParams Q(SCENE_QUERY_STAT(ETDrone),false,this);
     FHitResult H;
-    if((!Relay&&!Enemy&&Player->EnemyReacquireTime>0)||(Siege&&World->State->RaidStage==1)||AttackTime>0||To.SizeSquared()>FMath::Square(2700.)) return;
+    if(!CanEngage||(Siege&&World->State->RaidStage==1)||AttackTime>0||To.SizeSquared()>FMath::Square(2700.)){SetDroneCharge(0);return;}
     const bool Blocked=GetWorld()->LineTraceSingleByChannel(H,Here,Target,ECC_Visibility,Q);
-    if(Blocked&&H.GetActor()!=(Enemy?static_cast<AActor*>(Enemy):Player)&&!Cast<AETConstruction>(H.GetActor())) return;
+    if(Blocked&&H.GetActor()!=(Enemy?static_cast<AActor*>(Enemy):Player)&&!Cast<AETConstruction>(H.GetActor())){SetDroneCharge(0);return;}
+    if(!Wing){
+        if(DroneWindup<=0){
+            SetDroneCharge(.7f);
+            if(auto* Cue=World->Sounds.FindRef(TEXT("Switch")))UGameplayStatics::PlaySoundAtLocation(this,Cue,Here,.38f,1.55f);
+            return;
+        }
+        SetDroneCharge(FMath::Max(0.f,DroneWindup-D));
+        if(DroneWindup>0)return;
+    }
     if(FrontUnit&&!Relay&&!Enemy&&PlayerAggro>0)PlayerAggro=FMath::Max(PlayerAggro,4.f);
     if(auto* Bolt=GetWorld()->SpawnActor<AETEnemyBolt>(Here,To.Rotation())) Bolt->Launch(this,Target,Wing);
+    AttackPose=.34f;
     AttackTime=1.55f; World->Sound(TEXT("ShardChirp"),.25f,1.25f);
 }
 void AETAgent::Tick(float D)
 {
     Super::Tick(D); if(!Awake()||Health<=0) return;
     auto Player=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)); if(!Player||!Player->Panel.IsEmpty()) return;
+    const FVector PoseFrom=GetActorLocation();bool HoldingStrike=false;
+    ON_SCOPE_EXIT {if(!HoldingStrike)GroundWindup=0;PoseMotion(D,PoseFrom);};
     TickImpact(D);
     Phase+=D; AttackTime-=D;
     if(TickWakeDeer(D,*Player))return;
@@ -122,6 +142,7 @@ void AETAgent::Tick(float D)
         UpdateAlert(Calling,true,D);
         if(AttackTime<=0&&Calling) {
             AttackTime=14;
+            AttackPose=.34f;
             for(int32 I=0;I<3;++I) {
                 const FString Guard=Id+FString::Printf(TEXT("/guard%d"),I);
                 if(World->State->Threats.Contains(Guard)) continue;
@@ -205,6 +226,13 @@ void AETAgent::Tick(float D)
     const double AttackDistance=Cover?FVector::Dist(Eye,Sight.ImpactPoint):FVector::Dist(Eye,Aim);
     if(!Flee&&(Clear||Cover)&&AttackDistance<(Robot?4300:Spitter?2700:200)&&AttackTime<=0)
     {
+        HoldingStrike=true;
+        if(GroundWindup<=0){
+            GroundWindup=Kind==TEXT("bulwark")?.45f:Robot||Spitter?.33f:.21f;
+            return;
+        }
+        GroundWindup=FMath::Max(0.f,GroundWindup-D);if(GroundWindup>0)return;
+        AttackPose=.34f;
         AttackTime=Robot?1.8f:1.1f;
         World->Sound(Robot?TEXT("Robot"):Brood?TEXT("BroodCall"):TEXT("Animal"),FMath::Clamp(1-Distance/5000,.08f,.6f));
         // Allied Greenline suppresses hostile robots near the shelter.
@@ -217,10 +245,31 @@ void AETAgent::Tick(float D)
         else Player->TakeDamage(Kind==TEXT("bulwark")?23:Kind==TEXT("boar")?19:Brood?10:14,FDamageEvent(),nullptr,this);
     }
 }
+void AETAgent::SetDroneCharge(float Seconds)
+{
+    if(DroneWindup==Seconds&&(!ChargeLamp||ChargeLamp->IsVisible()==(Seconds>0)))return;
+    DroneWindup=Seconds;
+    if(ChargeLamp){
+        ChargeLamp->SetVisibility(Seconds>0);
+        if(Seconds>0)ChargeLamp->SetRelativeScale3D(FVector(.15f+.23f*(1.f-Seconds/.7f)));
+    }
+}
 float AETAgent::TakeDamage(float Amount,const FDamageEvent& Event,AController*,AActor* Causer)
 {
     if(WakeHerd>=0)return 0;
     if(!Awake()||Health<=0||Amount<=0) return 0;
+    auto* Attacker=Cast<AETCharacter>(Causer);
+    if(Attacker&&Kind!=TEXT("deer")&&!WakeTruce()){
+        const int Rank=World->State->Rank(TEXT("marksman"));
+        const bool Opening=Rank>0&&Health>=FullHealth;
+        if(Opening)Amount*=1.f+.15f+.05f*Rank;
+        if(DroneWindup>0){
+            SetDroneCharge(0);AttackTime=1.55f;
+            Attacker->FieldFeedback=TEXT("Charge broken");Attacker->FieldFeedbackTime=1.4f;
+        }else if(Opening&&Attacker->FieldFeedbackTime<=0){
+            Attacker->FieldFeedback=TEXT("Clean Shot   opening hit");Attacker->FieldFeedbackTime=1.4f;
+        }
+    }
     const float Applied=FMath::Min(Health,Amount*(Kind==TEXT("bulwark")?.72f:1.f)); Health-=Applied;
     ReceiveImpact(Applied,Event,Causer);
     const auto* Bolt=Cast<AETEnemyBolt>(Causer);
@@ -247,7 +296,8 @@ float AETAgent::TakeDamage(float Amount,const FDamageEvent& Event,AController*,A
         const bool Robot=Kind==TEXT("robot"),Hive=Kind==TEXT("hive");
         if(Credited&&P) {
             if(Robot) ++World->State->Kills;
-            P->AddXP(Hive?95:Kind==TEXT("bear")?65:Robot?35:Kind==TEXT("drone")?8:20);
+            if(Kind!=TEXT("deer")&&!WakeTruce())P->FieldExperience(Hive?95:Kind==TEXT("bear")?65:Robot?35:Kind==TEXT("drone")?8:20,false);
+            else P->AddXP(Hive?95:Kind==TEXT("bear")?65:Robot?35:Kind==TEXT("drone")?8:20);
         }
         if(P) P->RecordHostileKill(*this,Credited);
         if(Robot) World->SplitRobot(this);

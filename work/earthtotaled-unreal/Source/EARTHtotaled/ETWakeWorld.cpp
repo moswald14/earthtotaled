@@ -220,7 +220,7 @@ void AETWorld::TickWake(AETCharacter& P,float D) {
     if(State->Wake.Chapter==Vault&&FVector2D::Distance(FVector2D(P.GetActorLocation()),Location(State->Wake,"vault"))<1000&&P.Panel.IsEmpty()){
         const double T=State->Elapsed;P.Camera->SetRelativeLocation({0,0,72.+2.4*FMath::Sin(T*23.)});}
     if(WakePulse<.45f)return;WakePulse=0;
-    if(P.Panel.IsEmpty()&&!HasSubtitle())PlayTrailClue();
+    if(!State->FreeRoam&&P.Panel.IsEmpty()&&!HasSubtitle())PlayTrailClue();
     for(auto* Deer:WakeDeer)if(IsValid(Deer))Deer->UpdatePresence(P.GetActorLocation());
 }
 bool AETAgent::TickWakeDeer(float D,AETCharacter& P) {

@@ -298,6 +298,29 @@
       "speaker": "Mara",
       "rate": 0,
       "text": "Kit's square fold, jammed in the lift grille. Three knocks, love. Just like home. I'm opening your cell."
-    }
+    },
+    {"id":"wakefieldstart","speaker":"Mara","rate":0,"text":"Pistol's loaded. Two good finds will earn a skill point. E opens a cache or takes timber. I could try the woods first."},
+    {"id":"wakefieldpoint","speaker":"Suit","robot":true,"rate":1,"text":"Field point earned. K opens skills. One selects Light Footed. Two selects Clean Shot. Enter trains it."},
+    {"id":"wakefieldquiet","speaker":"Mara","rate":0,"text":"I'll pick my own route. My field journal can wait."},
+    {"id":"wakefieldtrack","speaker":"Mara","rate":0,"text":"Back on Kit's trail. F three, give me my next lead."},
+    {"id":"wakefieldskills","speaker":"Suit","robot":true,"rate":0,"text":"One selects Light Footed for a burst of speed after gathering. Two selects Clean Shot for a stronger opening hit. Enter buys the selected rank. K gets you back out there."},
+    {"id":"wakefieldmenu","speaker":"Suit","robot":true,"rate":0,"text":"Explore freely starts at the wreck with your pistol. Play story opening follows Mara's crash. Use the arrow keys to hear your choices. Enter selects."},
+    {"id":"wakefieldcar","speaker":"SALT-7","robot":true,"rate":0,"text":"E gets you in. R starts the engine. W for the throttle, A and D to steer. S brakes. Stop, then E to get out. Aim for the amber gate."},
+    {"id":"wakefieldplane","speaker":"SALT-7","robot":true,"rate":0,"text":"E boards. R for ignition. Hold W on the runway, then Space to climb. A and D turn. At Crown, line up early. Control to descend, S to slow. Stop before you press E."},
+    {"id":"wakefieldherd","speaker":"Thrum","rate":-1,"text":"Hear that? All three turn on the same beat. Walk beside them to the green marker. When two reach the grass, press E. They can find their own pace again."},
+    {"id":"wakefieldfoil","speaker":"Mara","rate":0,"text":"Oil on Kit's fold. He left this for me. I'll remember how he answered through a closed door."},
+    {"id":"wakeknockanswer","speaker":"Kit","rate":1,"text":"That's our knock! Mum, I knew it was you. I'm right behind you. Let's get to the lift."},
+    {"id":"wakefieldstep","speaker":"Thrum","rate":-1,"text":"Those tracks stop together. One pulse, three startled deer. Watch the glade when the sound lets go."},
+    {"id":"wakefieldspeed","speaker":"Mara","rate":1,"text":"There. I can feel the ground moving under me. Open another cache or take timber, then run."},
+    {"id":"wakefieldpower","speaker":"Mara","rate":0,"text":"First hit counts. If that drone's lamp swells, hit it before it fires."},
+    {"id":"wakefieldroot","speaker":"Thrum","rate":-1,"text":"Take the juice and you'll have a shell, claws, and our living buildings. No thirst. Your old pack stays safe. It won't open in those hands. Cars and planes still answer to you."},
+    {"id":"wakefieldframe","speaker":"SALT-7","robot":true,"rate":-1,"text":"The frame keeps your pack, closes the water circuit and unlocks our buildings. Construction costs you no materials. I have prepared a menu for that."},
+    {"id":"wakefieldward","speaker":"SALT-7","robot":true,"rate":-1,"text":"Four completed relays for one faction locate the airstrip. At three you'll hear a warning. The fourth turns the rival patrols hostile. Thrum and I stay with you."},
+    {"id":"wakefieldlift","speaker":"Mara","rate":0,"text":"The little grille. Kit used to answer from the other side. I can knock here, or go straight to his cell."},
+    {"id":"wakecrash0","speaker":"Mara","rate":2,"text":"Mara Venn. Fraud Corp freight. Nineteen eighty-six."},
+    {"id":"wakecrash1","speaker":"Mara","rate":2,"text":"Kit, hold on. Time warp!"},
+    {"id":"wakecrash2","speaker":"Mara","rate":1,"text":"Twenty-two fifty-three? Shelter Nine, we're coming in hard."},
+    {"id":"wakecrash3","speaker":"Mara","rate":2,"text":"Brace for impact, Kit!"},
+    {"id":"wakefirstwatch","speaker":"Nora","rate":1,"text":"Drifter's yours. If you want to help, G equips your borer. Fire into the four marked banks outside the shelter. Or take what you need and head out."}
   ]
 }

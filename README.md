@@ -8,9 +8,13 @@ Run **EARTHtotaled-Setup.exe**, choose a version, and select **Install and play*
 
 Open **Game updates** from the title or pause menu to select a GitHub release. Confirm to save, install and relaunch, or keep playing. Setup preserves all ten slots and mods. Older versions use a separate copy of your progress. Return to the latest to resume your main survivor. You can also open **Manage EARTHtotaled versions** from Start. [All releases and portable ZIPs](https://github.com/moswald14/earthtotaled/releases)
 
-**Highway combat in 1.19.2.** Outside safe settlements, highway troops defend their position if they see you within 12 m by day or 22 m at night. Shoot one from farther away and it can turn from its faction rival to attack you. If a Supertech Warden breaks apart during the fight, its shard drones keep after you. Troops honor the MegaWAKE story truce.
+**Shelter 09 field radio in 1.21.0.** Pick **Explore freely** to start with your pistol. Search caches or fell trees with **E**. Your second and fifth field finds each earn an extra skill point. In **K**, press **1** for Light Footed or **2** for Clean Shot, then **Enter** to train. Gathering gives Light Footed a short speed burst. Clean Shot makes the first hit on a fresh hostile count.
 
-Choose **Game updates → v1.19.2** at the title or pause menu to continue your survivor. If an older copy opens to a black screen, use the Windows installer above and choose **Install and play**.
+Press **F3** to hear directions or repeat a conversation. Use **Up / Down** to hear menu choices and **Enter** to select. Switch **Esc → Kit's trail** whenever you want to follow his story or roam. Speech and Doodle Jazz play offline.
+
+Hold **right mouse** to aim. The sights settle over the reticle and the mouse slows to 70% of its normal speed. **Esc → Aim controls** lets you adjust both speeds, invert vertical look, switch to click-to-toggle, or turn aim assist off. Press **R** to reload. Mara raises a speedloader, shell or magazine to match your gun. Switching guns interrupts the reload. [Watch Mara aim and reload as a Bug closes in](docs/shelter-field-radio.webp)
+
+Choose **Game updates → v1.21.0** to continue your survivor. If an older copy opens to a black screen, use the Windows installer above.
 
 **Dry Season in 1.19.0.** Start a farm at the allotment southwest of Shelter 09 or at a restored glade. Build a pump and cistern, then use the Borer to channel water to Cinderbean, Saltroot and Mendleaf. Take an optional Threat Run at East Dispatch, spend points on ranked skills with **K**, or tune to Doodle Jazz under **Esc → Music**. [Dry Season field guide](work/earthtotaled-unreal/Docs/Dry-Season.md)
 

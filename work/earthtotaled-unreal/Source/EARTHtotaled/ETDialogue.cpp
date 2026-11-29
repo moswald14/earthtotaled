@@ -36,6 +36,7 @@ bool AETWorld::Speak(const FString& Id,const FString& SpeakerOverride)
     const double Now=FPlatformTime::Seconds();
     // Repeated clicks may refresh a panel, but must not repeatedly restart its voice.
     if(Id==VoiceId&&Now-VoiceStartedAt<1.5) return false;
+    ++SpeechGeneration; PreparingWords=false;
     USoundBase* Clip=Sounds.FindRef(TEXT("Voice_")+Id);
     if(Id.StartsWith(TEXT("wake"))){
         TArray<uint8> Data;FWaveModInfo Wave;
@@ -48,6 +49,17 @@ bool AETWorld::Speak(const FString& Id,const FString& SpeakerOverride)
     SubtitleSpeaker=SpeakerOverride.IsEmpty()?Line->Speaker:SpeakerOverride;
     SubtitleText=Line->Text;
     SubtitleUntil=Now+(Clip?FMath::Clamp(Clip->GetDuration()+.8f,3.f,35.f):12.f);
+    PlaySpokenSound(Clip);
+    if(!Clip) QueueWords(SubtitleSpeaker,Line->Text);
+    if(Review&&!SelfTest&&Clip) {
+        const FString Result=FString::Printf(TEXT("cue=%s\nplaying=%s\nui_sound=%s\nworld_paused=%s\nduration=%.2f\n"),*Id,DialogueAudio->IsPlaying()?TEXT("true"):TEXT("false"),DialogueAudio->bIsUISound?TEXT("true"):TEXT("false"),UGameplayStatics::IsGamePaused(this)?TEXT("true"):TEXT("false"),Clip->GetDuration());
+        FFileHelper::SaveStringToFile(Result,*(FPaths::ProjectSavedDir()/TEXT("voice-playback-verification.txt")));
+    }
+    return true;
+}
+
+void AETWorld::PlaySpokenSound(USoundBase* Clip)
+{
     if(!DialogueAudio) {
         DialogueAudio=NewObject<UAudioComponent>(this);
         DialogueAudio->bAutoActivate=false; DialogueAudio->bAutoDestroy=false;
@@ -57,11 +69,6 @@ bool AETWorld::Speak(const FString& Id,const FString& SpeakerOverride)
     // One component owns dialogue, so a reply replaces the greeting instead of overlapping it.
     DialogueAudio->Stop(); DialogueAudio->SetSound(Clip);
     if(Clip&&!SelfTest) DialogueAudio->Play();
-    if(Review&&!SelfTest&&Clip) {
-        const FString Result=FString::Printf(TEXT("cue=%s\nplaying=%s\nui_sound=%s\nworld_paused=%s\nduration=%.2f\n"),*Id,DialogueAudio->IsPlaying()?TEXT("true"):TEXT("false"),DialogueAudio->bIsUISound?TEXT("true"):TEXT("false"),UGameplayStatics::IsGamePaused(this)?TEXT("true"):TEXT("false"),Clip->GetDuration());
-        FFileHelper::SaveStringToFile(Result,*(FPaths::ProjectSavedDir()/TEXT("voice-playback-verification.txt")));
-    }
-    return true;
 }
 
 bool AETWorld::HasSubtitle() const

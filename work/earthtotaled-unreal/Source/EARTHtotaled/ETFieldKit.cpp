@@ -91,12 +91,16 @@ void AETCharacter::ContinueSurvivor()
     UGameplayStatics::SetGamePaused(this,false);
     TravelSlot(World->ActiveSlot,true);
 }
-void AETCharacter::StartFresh()
+void AETCharacter::StartFresh(bool Explore)
 {
     if(World->Review&&World->JourneyEnding.IsEmpty()) {ContinueSurvivor(); return;}
     auto* Fresh=Cast<UETSave>(UGameplayStatics::CreateSaveGameObject(UETSave::StaticClass()));
     Fresh->RetroDisplay=false; Fresh->ModernDay=true; Fresh->ClockOffset=ETDay::At(9); Fresh->SeedNewWorld(World->Review||World->FrontierQA,World->State->Seed);
     Fresh->ArrivalStage=World->Review?-1:0; Fresh->LandscapeEdition=1; Fresh->BuildStock=0;
+    Fresh->FreeRoam=Explore;
+    Fresh->LookSensitivity=World->State->LookSensitivity;Fresh->SightSensitivity=World->State->SightSensitivity;Fresh->ToggleSights=World->State->ToggleSights;
+    Fresh->LightAimAssist=World->State->LightAimAssist;
+    Fresh->InvertLook=World->State->InvertLook;
     Fresh->RetroDisplay=World->State->RetroDisplay; Fresh->RenderScale=World->State->RenderScale; Fresh->HasRingDisplay=true;
     Fresh->ViewDistance=World->State->ViewDistance; Fresh->MusicVolume=World->State->MusicVolume; Fresh->MusicMuted=World->State->MusicMuted; Fresh->JazzSource=World->State->JazzSource; Fresh->JazzTrack=World->State->JazzTrack; Fresh->WeatherVolume=World->State->WeatherVolume;
     Fresh->AlertVolume=World->State->AlertVolume; Fresh->AlertCaptions=World->State->AlertCaptions; Fresh->HitFlashIntensity=World->State->HitFlashIntensity;

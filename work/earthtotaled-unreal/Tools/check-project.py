@@ -121,11 +121,15 @@ for name in ['SM_Pine','SM_PineB']:
             foliage.append(tri); longest=max(longest,max(math.dist(a,b) for a in tri for b in tri))
     check(len(foliage)>1000 and longest<60,'Canopy uses individual needle surfaces, not metre-wide solid cones: '+name)
 for i in range(10): check(details[f'SM_Weapon{i}']['triangles']>=4000 and len(details[f'SM_Weapon{i}']['materials'])>=3,'Detailed weapon with separate surface materials')
+for prop,visible_material in [('FieldLoadGlove','Hide'),('FieldSpeedloader','Gold'),('FieldMagazine','DarkMetal'),('FieldShell','Rust')]:
+    model=(art/f'SM_{prop}.obj').read_text().splitlines()
+    check(f'usemtl {visible_material}' in model and sum(line.startswith('f ') for line in model)>=70,
+          'Reload prop has its own visible geometry and surface: '+prop)
 for name in ['Concrete','Steel','Ground','Wood']:
     data=(art/('T_'+name+'_BaseColor.png')).read_bytes()
     check(struct.unpack('>II',data[16:24])==(2048,2048),'2048px main surface texture: '+name)
 dialogue=json.loads((ROOT/'Content/Data/dialogue.json').read_text(encoding='utf-8-sig'))
-check(len(dialogue['lines'])==47,'Character, archive and MegaWAKE dialogue catalog')
+check(len(dialogue['lines'])==70,'Character, opening, archive, field practice and MegaWAKE dialogue catalog')
 check(len({line['id'] for line in dialogue['lines']})==len(dialogue['lines']),'Unique voice identifiers')
 for line in dialogue['lines']:
     voice_dir=ROOT/'Content/Data/Voices' if line['id'].startswith('wake') else art

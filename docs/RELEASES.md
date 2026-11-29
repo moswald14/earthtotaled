@@ -1,5 +1,19 @@
 # EARTHtotaled release record
 
+## Unreal 1.21.0 — Shelter 09 field radio
+
+**Explore freely** puts Mara at the wreck with her Drifter. Loot, timber, discoveries, ore and hostile encounters contribute to her first two field rewards. Light Footed combines a permanent speed increase with a burst after gathering. Clean Shot rewards the first hit on a fresh hostile. Look for a swelling lamp on a Shard Drone and hit it during the charge to interrupt its shot.
+
+The crash, story conversations, choices, controls and training have offline voices. F3 repeats the current lead, and the arrow keys read menu choices aloud. In free roam, examining prints or folded foil lets you hear a companion while you keep walking. Kit can recognize the family's three knocks at his cell. You can also open the cell directly. Existing survivors can switch guidance in Esc or the journal.
+
+In playtesting, having to follow the story to feel any progress was a sticking point. The two early field rewards give Mara a choice she can feel on her next outing. Research on player autonomy and competence informed that choice. [Ryan, Rigby and Przybylski](https://selfdeterminationtheory.org/wp-content/uploads/2020/10/2006_RyanRigbyPrzybylski_MandE.pdf)
+
+The next round of player feedback singled out aiming, enemy movement and reloading. **Esc → Aim controls** sets separate mouse speeds for looking and sighting, vertical inversion, hold or toggle behavior, and aim assist. The gun moves into the sights as the view narrows. A gloved hand works the Drifter's speedloader, loads a shell or seats a magazine in time with the equipped gun's reload. Wardens brace their cannons, walkers reach and stagger, Bugs step in alternating tripods and fliers beat their wings or spin their fans. Ground attackers signal their strike before it lands.
+
+New survivors get a time-seeded landscape with irregular stands of trees, dry channels and weathered banks. The rail routes keep their stations and connections. Existing survivors keep their saved landscapes and progress. [Windows release and updater files](https://github.com/moswald14/earthtotaled/releases/tag/v1.21.0)
+
+In the packaged game, the guided outing exercised both first upgrades, all ten weapon reloads, right-mouse hold and toggle, and Kit's rescue on both faction routes. The four-second clip was recorded in-game with a Warden and a charging Bug. The next hands-on question is whether the default sight speed and attack tells feel right when several enemies close in at night. [Watch the combat clip](shelter-field-radio.webp)
+
 ## Unreal 1.19.2 — Highway combat
 
 Bug and Supertech highway troops defend their positions when they see you within 12 m by day or 22 m at night. Shooting a guard also draws its attention from the opposing faction, and its projectiles can hit you. If your shots break a Warden apart, its shard drones can keep attacking. At night, fighters can also turn toward you when you are closer than their faction rival. The story truce and settlement protection still apply.

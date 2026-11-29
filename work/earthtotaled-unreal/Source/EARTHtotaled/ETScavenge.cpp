@@ -69,7 +69,7 @@ void AETWorld::Loot(AETCharacter* P,const FString& Id,const FString& Table)
     if(Table==TEXT("armory")&&R.RandRange(0,7)==0) {
         const int32 Gun=R.RandRange(6,9); if(!State->Unlocked.Contains(Gun)) {State->Unlocked.Add(Gun); Summary+=TEXT(" / FOUND ")+Weapons[Gun].Name;}
     }
-    ModCache(Id,Summary); P->AddXP(20); Say(Summary+FString::Printf(TEXT(" / %d scrap"),Scrap)); State->Consumed.Add(Id);
+    ModCache(Id,Summary); P->FieldExperience(20); Say(Summary+FString::Printf(TEXT(" / %d scrap"),Scrap)); State->Consumed.Add(Id);
 }
 void AETCharacter::Inventory()
 {
@@ -105,8 +105,8 @@ void AETCharacter::Craft(const FString& Id)
         PanelBody=TEXT("Crafted: ")+R.Name; World->Sound(TEXT("Craft")); World->Save(); return;
     }
 }
-void AETCharacter::Weapon7(){SelectWeapon(6);} void AETCharacter::Weapon8(){SelectWeapon(7);}
-void AETCharacter::Weapon9(){SelectWeapon(8);} void AETCharacter::Weapon10(){SelectWeapon(9);}
+void AETCharacter::Weapon7(){MenuNumber(6);} void AETCharacter::Weapon8(){MenuNumber(7);}
+void AETCharacter::Weapon9(){MenuNumber(8);} void AETCharacter::Weapon10(){MenuNumber(9);}
 void AETCharacter::NextWeapon(){CycleWeapon(1);} void AETCharacter::PreviousWeapon(){CycleWeapon(-1);}
 void AETCharacter::CycleWeapon(int32 Direction)
 {

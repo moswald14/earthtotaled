@@ -13,7 +13,7 @@ void AETHUD::DrawSkillWeb(AETCharacter* P)
     auto Label=[&](const FString& S,float L,float T,FLinearColor Color,float Size){Text(S,X+L*U,Y+T*U,Color,Size*U);};
     auto Action=[&](FName Key,const FString& S,float L,float T,float W){
         Box(L,T,W,36,Mint); Label(S,L+12,T+8,Ink,1.12f);
-        AddHitBox(FVector2D(X+L*U,Y+T*U),FVector2D(W*U,36*U),Key,true);
+        Choice({X+L*U,Y+T*U},{W*U,36*U},Key,S);
     };
     auto Location=[&](const FETPerk& N){return FVector2D(X+(19+N.Position.X)*U,Y+(97+N.Position.Y*1.12)*U);};
     auto Connected=[&](const FETPerk& N){return N.Neighbors.ContainsByPredicate([&](const FString& Id){return P->Has(Id);});};
@@ -49,7 +49,7 @@ void AETHUD::DrawSkillWeb(AETCharacter* P)
         DrawRect(Ink,Pos.X-TW*.5-3*U,Pos.Y+12*U,TW+6*U,TH+2*U);
         Text(Display,Pos.X-TW*.5,Pos.Y+12*U,Color,.85f*U);
         const double HW=FMath::Max(double(18*U),TW*.5+2*U);
-        AddHitBox(Pos-FVector2D(HW,12*U),FVector2D(HW*2,43*U),FName(*(TEXT("perk:")+N.Id)),true);
+        Choice(Pos-FVector2D(HW,12*U),{HW*2,43*U},FName(*(TEXT("perk:")+N.Id)),Display);
     }
     if(Selected) {
         const auto& N=*Selected;
@@ -69,7 +69,7 @@ void AETHUD::DrawSkillWeb(AETCharacter* P)
             else Action(TEXT("learn-perk"),(Cap>1?TEXT("Learn next rank"):TEXT("Learn perk")),722,385,230);
         }
     }
-    Label(TEXT("Select a node to inspect its perk."),26,545,Paper,1.08f);
+    Label(TEXT("1  Light Footed     2  Clean Shot     Enter  Train"),26,545,Paper,1.08f);
     Label(TEXT("Earn XP from encounters, quests, scavenging, forestry and mining."),26,581,Dim,.94f);
     Action(TEXT("resume"),TEXT("K   /   Back to survivor"),722,563,300);
 }

@@ -38,8 +38,8 @@ namespace {
         Guards.Sort([&](const AETAgent& A,const AETAgent& B){return FVector::DistSquared(A.GetActorLocation(),P.GetActorLocation())<FVector::DistSquared(B.GetActorLocation(),P.GetActorLocation());});
         for(auto* A:Guards) {
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ETContactLane),false,&P);Q.AddIgnoredActor(A);
-            for(int I=0;I<16;++I){
-                FVector Feet=A->GetActorLocation()+FRotator(0,I*22.5,0).Vector()*1900.;
+            for(double Radius:{1900.,1580.,2210.})for(int I=0;I<16;++I){
+                FVector Feet=A->GetActorLocation()+FRotator(0,I*22.5,0).Vector()*Radius;
                 if(!ETAgentMovement::FindGroundSpawn(W,Feet)||W.SafeSettlement(Feet))continue;
                 Stand=Feet+FVector(0,0,86);
                 if(!W.GetWorld()->LineTraceTestByChannel(Stand+FVector(0,0,60),A->AimPoint(),ECC_Visibility,Q)&&
@@ -107,10 +107,15 @@ void ETCombat::HighwayContactTrial(AETWorld& W,AETCharacter& P,const FString& Ro
         FVector Stand;
         auto* A=PickGuard(W,P,Approach,Stand);
         if(!A){
+            static int SearchSites=0;
             if(S.Elapsed-Since>20){Finish(false,TEXT("No streamed soldier with a clear approach"));return;}
-            if(S.Elapsed-Since>5&&W.FrontUnits.IsEmpty()){
-                const FVector2D Site=ETNav::Site(ETNav::District(FVector2D(P.GetActorLocation())),0).At(0,-3200);
-                P.SetActorLocation(FVector(Site,W.SurfaceHeight(Site.X,Site.Y)+96));
+            if(SearchSites<2&&S.Elapsed-Since>6*(1+SearchSites)){
+                // A seed or an earlier battle can leave this front without a healthy guard or a clear lane.
+                const auto Cell=ETNav::District(FVector2D(P.GetActorLocation()));
+                const FVector2D Site=ETNav::Site(Cell,++SearchSites%2).At(0,-3200);
+                const FVector Ground(Site,W.SurfaceHeight(Site.X,Site.Y)+96);
+                W.StreamAround(Ground,true);P.SetActorLocation(Ground);
+                Record(TEXT("Surveyed the next highway front for a real approach lane"));
             }
             return;
         }

@@ -163,6 +163,7 @@ void AETCharacter::MapCommand(FKey Key,FVector2D Viewport)
     if(Panel!=TEXT("map")) return;
     const auto Chart=ETNav::Atlas(Viewport,MapCenter,MapSpan);
     const FVector2D Here(GetActorLocation()); auto* S=World->State;
+    if(Key==EKeys::F3){HearContext();return;}
     if(Key==EKeys::M||Key==EKeys::Escape) {ClosePanel(); return;}
     if(Key==EKeys::Home) MapCenter=Here;
     else if(Key==EKeys::R) {

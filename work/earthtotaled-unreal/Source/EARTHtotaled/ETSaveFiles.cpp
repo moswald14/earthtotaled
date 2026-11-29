@@ -35,6 +35,8 @@ namespace
     bool Location(FVector V) {return !V.ContainsNaN()&&V.GetAbsMax()<2.e9;}
     bool Sensible(const UETSave& S,int32 Guns)
     {
+        if(S.FieldPractice<0||S.FieldPractice>5)return false;
+        if(S.LookSensitivity<25||S.LookSensitivity>200||S.SightSensitivity<25||S.SightSensitivity>150)return false;
         if(S.Furrows.Num()>4096||S.Run.Type<0||S.Run.Type>3||S.Run.Serial<0||S.Run.Serial>=MAX_int32||S.Run.Remaining.Num()>3||
            bool(S.Run.Type)!=!S.Run.Remaining.IsEmpty()||!Location(S.Run.Rally)||S.Streak<0||S.Streak>1000000||!FMath::IsFinite(S.LastHostileKill)||
            S.ScrapRemainder<0||S.ScrapRemainder>99||S.JazzTrack<0||S.JazzTrack>2)return false;

@@ -32,7 +32,12 @@ void AETHUD::Wrapped(const FString& Value,float X,float Y,float Width,float Scal
 void AETHUD::Button(const FString& Id,const FString& Label,float X,float Y,float W)
 {
     DrawRect(FLinearColor(.14f,.20f,.16f,.98f),X,Y,W,34); Text(Label,X+10,Y+8,Bone,1.05f);
-    AddHitBox(FVector2D(X,Y),FVector2D(W,34),FName(*Id),true);
+    Choice({X,Y},{W,34},FName(*Id),Label);
+}
+void AETHUD::Choice(FVector2D Position,FVector2D Size,FName Id,const FString& Label)
+{
+    AddHitBox(Position,Size,Id,true);SpokenChoices.Emplace(Id,Label);
+    if(SpokenFocus==Id)DrawRect(FLinearColor(.99,.78,.43),Position.X,Position.Y,Size.X,3);
 }
 void AETHUD::DialogueSubtitle()
 {
@@ -47,12 +52,27 @@ void AETHUD::DrawHUD()
 {
     Super::DrawHUD(); auto P=Cast<AETCharacter>(GetOwningPawn()); if(!P||!P->World) return;
     auto W=P->World; auto S=W->State; const float SW=Canvas->SizeX,SH=Canvas->SizeY;
+    SpokenChoices.Reset();GuideSpeech.Reset();
+    if(SpokenPanel!=P->Panel){SpokenPanel=P->Panel;SpokenFocus=NAME_None;}
     if(P->Panel==TEXT("wake")){DrawWake(P);return;}
     if(P->Panel==TEXT("console")) return;
     if(P->Panel==TEXT("arrival")||P->Panel==TEXT("updates")||P->Panel==TEXT("relics")) {DrawLandfall(P);return;}
     if(P->Panel==TEXT("mods")||P->Panel==TEXT("devtools")||P->Panel==TEXT("town")) {DrawReclamation(P);return;}
     if(P->Panel==TEXT("map")) {DrawAtlas(P); return;}
     if(P->Panel==TEXT("controls")) {DrawControls(P); return;}
+    if(P->Panel==TEXT("aim-controls")){
+        const float Width=FMath::Min(650.f,SW*.86f),X=(SW-Width)*.5f,Y=SH*.19f,Col=(Width-12)/2;
+        DrawRect(FLinearColor(.02,.04,.035,.98),X-18,Y-18,Width+36,322);
+        Text(TEXT("Aim controls"),X,Y,Bone,1.7f);
+        Text(FString::Printf(TEXT("Mouse  %d%%"),S->LookSensitivity),X,Y+52,Mint,1.14f);
+        Button(TEXT("look-down"),TEXT("Slower mouse"),X,Y+80,Col);Button(TEXT("look-up"),TEXT("Faster mouse"),X+Col+12,Y+80,Col);
+        Text(FString::Printf(TEXT("Through sights  %d%%"),S->SightSensitivity),X,Y+127,Mint,1.14f);
+        Button(TEXT("sights-down"),TEXT("Slower sights"),X,Y+153,Col);Button(TEXT("sights-up"),TEXT("Faster sights"),X+Col+12,Y+153,Col);
+        Button(TEXT("aim-mode"),S->ToggleSights?TEXT("Right mouse / toggle"):TEXT("Right mouse / hold"),X,Y+206,Col);
+        Button(TEXT("aim-assist"),S->LightAimAssist?TEXT("Aim assist / light"):TEXT("Aim assist / off"),X+Col+12,Y+206,Col);
+        Button(TEXT("aim-invert"),S->InvertLook?TEXT("Vertical look / inverted"):TEXT("Vertical look / standard"),X,Y+260,Col);
+        Button(TEXT("aim-back"),TEXT("Back / Esc"),X+Col+12,Y+260,Col);return;
+    }
     if(P->Panel==TEXT("slots")) {
         const float X=SW*.09f,Y=SH*.075f,Width=SW*.82f,Gap=12,Col=(Width-Gap)/2;
         DrawRect(FLinearColor(.018,.031,.029,.97),X-20,Y-15,Width+40,SH*.86f);
@@ -109,7 +129,8 @@ void AETHUD::DrawHUD()
         }
         if(Title) {
             if(W->HadSave) {Button(TEXT("continue"),TEXT("Continue survivor"),X,Row,Width*.72f); Row+=44;}
-            Button(TEXT("new"),W->HadSave?TEXT("New survivor"):TEXT("Start at Shelter 09"),X,Row,Width*.72f);
+            Button(TEXT("roam"),W->HadSave?TEXT("New / Explore freely"):TEXT("Explore freely"),X,Row,Width*.35f);
+            Button(TEXT("new"),TEXT("Play story opening"),X+Width*.37f,Row,Width*.35f);
             Button(TEXT("slots"),TEXT("Survivor saves  /  import and export"),X,Row+42,Width*.72f);
             Button(TEXT("controls"),TEXT("Field guide & controls   /   F2"),X,Row+84,Width*.72f);
             Button(TEXT("mods"),TEXT("Mod workshop"),X,Row+126,Width*.35f);
@@ -121,7 +142,7 @@ void AETHUD::DrawHUD()
         }
         return;
     }
-    if(P->Panel.IsEmpty()&&S->ArrivalStage==1) {
+    if(P->Panel.IsEmpty()&&!S->FreeRoam&&S->ArrivalStage==1) {
         int Side=ETLandfall::NextBank(S->TrenchSides);
         if(Side>=0) {const auto XY=ETLandfall::Stake(Side);const FVector Goal(XY,W->SurfaceHeight(XY.X,XY.Y)+155);
             const auto Pixel=Project(Goal,true);
@@ -136,8 +157,14 @@ void AETHUD::DrawHUD()
     DrawRect(FLinearColor(.012f,.019f,.015f,.72f),SW-315,SH-103,300,90);
     Text(TEXT("EARTHtotaled"),32,24,Bone,1.8f); Text(TEXT("THE LAST SIGNAL"),34,52,Muted,.9f);
     const bool Campaign=S->Wake.Chapter!=ETWake::Missing||S->ArrivalStage!=1;
-    Text(Campaign?(S->Wake.Chapter==ETWake::Home?TEXT("MEGAWAKE  /  KIT IS HOME"):TEXT("MEGAWAKE  /  FIND KIT")):W->StoryTitle(),32,83,Mint,1.1f);
-    Text(Campaign?ETWake::Objective(S->Wake):W->StoryObjective(),32,105,Bone,1.01f);
+    if(S->FreeRoam){
+        Text(TEXT("FREE ROAM"),32,83,Mint,1.1f);
+        if(S->FieldPractice<5)Text(FString::Printf(TEXT("Field practice   %d / %d    K skills    F3 listen"),S->FieldPractice,S->FieldPractice<2?2:5),32,105,Bone,1.01f);
+        else Text(TEXT("K skills    J journal    F3 listen"),32,105,Muted,.94f);
+    }else{
+        Text(Campaign?(S->Wake.Chapter==ETWake::Home?TEXT("MEGAWAKE  /  KIT IS HOME"):TEXT("MEGAWAKE  /  FIND KIT")):W->StoryTitle(),32,83,Mint,1.1f);
+        Text(Campaign?ETWake::Objective(S->Wake):W->StoryObjective(),32,105,Bone,1.01f);
+    }
     const float Hour=W->Hour(); const int32 Minutes=FMath::FloorToInt(Hour*60);
     Text(FString::Printf(TEXT("DAY %d   %02d:%02d   /   %s"),1+FMath::FloorToInt((S->ClockOffset+S->Elapsed)/ETDay::Period),Minutes/60,Minutes%60,W->IsNight()?TEXT("DAWN AT 06:00"):TEXT("NIGHTFALL AT 19:00")),SW-410,30,W->IsNight()?Amber:Mint,1.0f);
     Text(W->PlaceName(P->GetActorLocation()),SW-410,57,Muted,.85f);
@@ -159,6 +186,9 @@ void AETHUD::DrawHUD()
     DrawRect(P->Jetting?Amber:Mint,104,SH-121,1.05f*S->JetFuel,4);
     DrawRect(FLinearColor(.012,.019,.015,.83),230,SH-135,130,29);
     Text(FString::Printf(TEXT("SUIT  %d"),FMath::CeilToInt(S->Armor)),240,SH-130,Muted,.88f);
+    if(P->FieldFeedbackTime>0){
+        Text(P->FieldFeedback,32,SH-183,Amber,1.02f);
+    }
     if(P->LevelNoticeTime>0||P->XPNoticeTime>0) {
         const FString Earned=P->LevelNoticeTime>0?FString::Printf(TEXT("LEVEL %d    /    K  Spend skill points"),S->Level):FString::Printf(TEXT("+%d survivor XP"),P->LastXPGain);
         Text(Earned,240,SH-161,Amber,1.05f);
@@ -296,8 +326,9 @@ void AETHUD::DrawHUD()
         if(P->Panel==TEXT("pause")) {
             const float ControlWidth=FMath::Min(300.f,(Width-24)/3);
             BY=Y+SH*.22f;
-            Button(TEXT("controls"),TEXT("Field guide & controls   /   F2"),X,Y+54,Width*.46f);
-            Button(TEXT("mods"),TEXT("Mod workshop"),X+Width*.49f,Y+54,Width*.46f);
+            Button(TEXT("controls"),TEXT("Field guide / F2"),X,Y+54,ControlWidth);
+            Button(TEXT("mods"),TEXT("Mod workshop"),X+ControlWidth+12,Y+54,ControlWidth);
+            Button(TEXT("field-guidance"),S->FreeRoam?TEXT("Kit's trail / Off"):TEXT("Kit's trail / On"),X+2*(ControlWidth+12),Y+54,ControlWidth);
             Button(TEXT("view"),FString::Printf(TEXT("View distance / %d m"),S->ViewDistance),X,BY,ControlWidth);
             Button(TEXT("render"),FString::Printf(TEXT("Render detail / %d%%"),S->RenderScale),X+ControlWidth+12,BY,ControlWidth);
             Button(TEXT("field-display"),S->RetroDisplay?TEXT("Display / PS1"):TEXT("Display / native"),X+2*(ControlWidth+12),BY,ControlWidth);
@@ -307,7 +338,7 @@ void AETHUD::DrawHUD()
             Button(TEXT("field-music"),TEXT("Music / source and volume"),X,BY+80,ControlWidth);
             Button(TEXT("weather-volume"),FString::Printf(TEXT("Weather volume   %d%%"),S->WeatherVolume),X+ControlWidth+12,BY+80,ControlWidth);
             Button(TEXT("slots"),TEXT("Survivor saves"),X+2*(ControlWidth+12),BY+80,ControlWidth);
-            Button(TEXT("aim-assist"),S->LightAimAssist?TEXT("Aim assist / light"):TEXT("Aim assist / off"),X+2*(ControlWidth+12),BY+122,ControlWidth);
+            Button(TEXT("aim-controls"),TEXT("Aim controls"),X+2*(ControlWidth+12),BY+122,ControlWidth);
             Button(TEXT("skills"),TEXT("Survivor skill web  /  K"),X+ControlWidth+12,BY+122,ControlWidth);
             Button(TEXT("updates"),TEXT("Game updates"),X,BY+122,ControlWidth);
         }

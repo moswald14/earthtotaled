@@ -55,6 +55,9 @@ AETCharacter::AETCharacter()
     Camera->SetRelativeLocation(FVector(0,0,72)); Camera->bUsePawnControlRotation=true; Camera->FieldOfView=90;
     Gun=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Weapon")); Gun->SetupAttachment(Camera);
     Gun->SetRelativeLocation(FVector(78,19,-22)); Gun->SetCollisionEnabled(ECollisionEnabled::NoCollision); Gun->SetCastShadow(false);
+    LoadHand=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ReloadGlove"));LoadHand->SetupAttachment(Gun);
+    LoadProp=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ReloadSupply"));LoadProp->SetupAttachment(LoadHand);
+    for(auto* Part:{LoadHand,LoadProp}){Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);Part->SetCastShadow(false);Part->SetVisibility(false);}
     Flashlight=CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight")); Flashlight->SetupAttachment(Camera);
     Flashlight->SetRelativeLocation(FVector(35,0,-10)); Flashlight->SetIntensity(18000); Flashlight->SetAttenuationRadius(4800);
     Flashlight->SetInnerConeAngle(16); Flashlight->SetOuterConeAngle(34); Flashlight->SetLightColor(FLinearColor(1,.92f,.76f));
@@ -80,7 +83,8 @@ void AETCharacter::BeginPlay()
     if(!World->Review&&!GetWorld()->URL.HasOption(TEXT("ETContinue"))) {Title(); return;}
     if(World->HadSave&&World->State->Elapsed>0&&GetWorld()->URL.HasOption(TEXT("ETContinue")))
         EnemyReacquireTime=8.f;
-    if(World->State->ArrivalStage==0) StartArrival();
+    if(World->State->ArrivalStage==0&&World->State->FreeRoam){Panel=TEXT("arrival");FinishArrival();}
+    else if(World->State->ArrivalStage==0) StartArrival();
     else if(!World->State->IntroRead&&World->State->Elapsed<1&&World->Recordings.Num()) {OpenPanel(TEXT("story"),TEXT("EARTHtotaled / THE LAST SIGNAL"),World->Recordings[0]); World->Speak(TEXT("archive0"));}
     FString ReviewScene; FParse::Value(FCommandLine::Get(),TEXT("ETReview="),ReviewScene);
     if(ReviewScene==TEXT("bench")) OpenPanel(TEXT("bench"),TEXT("SHELTER WORKBENCH"),TEXT("Patch your suit or improve your kit. Candybar wrappers are currency. Machines carry wrappers; water comes from people and relief supplies."));
@@ -98,7 +102,7 @@ void AETCharacter::SetupPlayerInputComponent(UInputComponent* I)
     I->BindAxis("Forward",this,&AETCharacter::Forward); I->BindAxis("Right",this,&AETCharacter::Right);
     I->BindAxis("Turn",this,&AETCharacter::Turn); I->BindAxis("Look",this,&AETCharacter::Look);
     I->BindAction("Fire",IE_Pressed,this,&AETCharacter::FireStart); I->BindAction("Fire",IE_Released,this,&AETCharacter::FireStop);
-    I->BindAction("Aim",IE_Pressed,this,&AETCharacter::AimStart); I->BindAction("Aim",IE_Released,this,&AETCharacter::AimStop);
+    I->BindAction("Aim",IE_Pressed,this,&AETCharacter::AimStart); I->BindAction("Aim",IE_Released,this,&AETCharacter::AimStop).bExecuteWhenPaused=true;
     I->BindAction("Sprint",IE_Pressed,this,&AETCharacter::SprintStart); I->BindAction("Sprint",IE_Released,this,&AETCharacter::SprintStop);
     I->BindAction("Jump",IE_Pressed,this,&AETCharacter::JumpPress); I->BindAction("Jump",IE_Released,this,&AETCharacter::JumpRelease);
     I->BindAction("Interact",IE_Pressed,this,&AETCharacter::Interact); I->BindAction("Reload",IE_Pressed,this,&AETCharacter::TurnTool);
@@ -106,6 +110,10 @@ void AETCharacter::SetupPlayerInputComponent(UInputComponent* I)
     I->BindKey(EKeys::C,IE_Pressed,this,&AETCharacter::CycleMaterial);
     I->BindKey(EKeys::T,IE_Pressed,this,&AETCharacter::UpgradeFrame);
     I->BindKey(EKeys::F2,IE_Pressed,this,&AETCharacter::Controls).bExecuteWhenPaused=true;
+    I->BindKey(EKeys::F3,IE_Pressed,this,&AETCharacter::HearContext).bExecuteWhenPaused=true;
+    I->BindKey(EKeys::Up,IE_Pressed,this,&AETCharacter::PreviousChoice).bExecuteWhenPaused=true;
+    I->BindKey(EKeys::Down,IE_Pressed,this,&AETCharacter::NextChoice).bExecuteWhenPaused=true;
+    I->BindKey(EKeys::Enter,IE_Pressed,this,&AETCharacter::UseChoice).bExecuteWhenPaused=true;
     I->BindAction("Map",IE_Pressed,this,&AETCharacter::ToggleMap).bExecuteWhenPaused=true;
     I->BindKey(EKeys::LeftControl,IE_Pressed,this,&AETCharacter::CrouchLoot);
     I->BindKey(EKeys::LeftControl,IE_Released,this,&AETCharacter::ReleaseLoot).bExecuteWhenPaused=true;
@@ -121,11 +129,11 @@ void AETCharacter::SetupPlayerInputComponent(UInputComponent* I)
     I->BindAction("Flashlight",IE_Pressed,this,&AETCharacter::ToggleLight);
     I->BindAction("Borer",IE_Pressed,this,&AETCharacter::ToggleBorer);
     I->BindAction("Winch",IE_Pressed,this,&AETCharacter::Winch);
-    I->BindAction("Weapon1",IE_Pressed,this,&AETCharacter::Weapon1); I->BindAction("Weapon2",IE_Pressed,this,&AETCharacter::Weapon2);
-    I->BindAction("Weapon3",IE_Pressed,this,&AETCharacter::Weapon3); I->BindAction("Weapon4",IE_Pressed,this,&AETCharacter::Weapon4);
-    I->BindAction("Weapon5",IE_Pressed,this,&AETCharacter::Weapon5); I->BindAction("Weapon6",IE_Pressed,this,&AETCharacter::Weapon6);
-    I->BindAction("Weapon7",IE_Pressed,this,&AETCharacter::Weapon7); I->BindAction("Weapon8",IE_Pressed,this,&AETCharacter::Weapon8);
-    I->BindAction("Weapon9",IE_Pressed,this,&AETCharacter::Weapon9); I->BindAction("Weapon10",IE_Pressed,this,&AETCharacter::Weapon10);
+    I->BindAction("Weapon1",IE_Pressed,this,&AETCharacter::Weapon1).bExecuteWhenPaused=true; I->BindAction("Weapon2",IE_Pressed,this,&AETCharacter::Weapon2).bExecuteWhenPaused=true;
+    I->BindAction("Weapon3",IE_Pressed,this,&AETCharacter::Weapon3).bExecuteWhenPaused=true; I->BindAction("Weapon4",IE_Pressed,this,&AETCharacter::Weapon4).bExecuteWhenPaused=true;
+    I->BindAction("Weapon5",IE_Pressed,this,&AETCharacter::Weapon5).bExecuteWhenPaused=true; I->BindAction("Weapon6",IE_Pressed,this,&AETCharacter::Weapon6).bExecuteWhenPaused=true;
+    I->BindAction("Weapon7",IE_Pressed,this,&AETCharacter::Weapon7).bExecuteWhenPaused=true; I->BindAction("Weapon8",IE_Pressed,this,&AETCharacter::Weapon8).bExecuteWhenPaused=true;
+    I->BindAction("Weapon9",IE_Pressed,this,&AETCharacter::Weapon9).bExecuteWhenPaused=true; I->BindAction("Weapon10",IE_Pressed,this,&AETCharacter::Weapon10).bExecuteWhenPaused=true;
     I->BindAction("NextWeapon",IE_Pressed,this,&AETCharacter::NextWeapon); I->BindAction("PreviousWeapon",IE_Pressed,this,&AETCharacter::PreviousWeapon);
     I->BindAction("Inventory",IE_Pressed,this,&AETCharacter::Inventory).bExecuteWhenPaused=true;
 }
@@ -133,7 +141,7 @@ void AETCharacter::Forward(float V) {DriveAxis=V; if(Ride())return; if(Panel.IsE
 void AETCharacter::Right(float V) {SteerAxis=V; if(Ride())return; if(Panel.IsEmpty()&&!Climbing) AddMovementInput(GetActorRightVector(),V);}
 void AETCharacter::Turn(float V) {
     if(Panel.IsEmpty()) {
-        AddControllerYawInput(V*.7f);
+        AddControllerYawInput(V*MouseGain());
         if(InputAudit&&!FMath::IsNearlyZero(V)) {
             auto PC=Cast<APlayerController>(Controller);
             UE_LOG(LogTemp,Display,TEXT("ET_MOUSE axis=%.3f yaw=%.2f left=%d right=%d ignored=%d cursor=%d"),V,GetControlRotation().Yaw,PC?PC->IsInputKeyDown(EKeys::LeftMouseButton):0,PC?PC->IsInputKeyDown(EKeys::RightMouseButton):0,PC?PC->IsLookInputIgnored():1,PC?PC->bShowMouseCursor:1);
@@ -141,9 +149,10 @@ void AETCharacter::Turn(float V) {
         }
     }
 }
-void AETCharacter::Look(float V) {if(Panel.IsEmpty()) AddControllerPitchInput(V*.7f);}
+void AETCharacter::Look(float V) {if(Panel.IsEmpty()) AddControllerPitchInput(V*MouseGain()*(World&&World->State&&World->State->InvertLook?-1.f:1.f));}
 void AETCharacter::FireStart() {if(Ride())return; if(!Panel.IsEmpty()||FireGuard>0) return; if(Building) PlaceBuild(); else Firing=true;} void AETCharacter::FireStop() {Firing=false;}
-void AETCharacter::AimStart() {if(Ride()||(ETWake::BugPack(*this)&&!Building))return; if(!Panel.IsEmpty()) return; if(Building) SalvageBuild(); else Aiming=true;} void AETCharacter::AimStop() {Aiming=false;}
+void AETCharacter::AimStart() {if(Ride()||(ETWake::BugPack(*this)&&!Building)||!Panel.IsEmpty())return; if(Building)SalvageBuild();else Aiming=Borer||!World->State->ToggleSights||!Aiming;}
+void AETCharacter::AimStop() {if(!World||!World->State||Borer||!World->State->ToggleSights)Aiming=false;}
 void AETCharacter::SprintStart() {Sprinting=true;} void AETCharacter::SprintStop() {Sprinting=false;}
 bool AETCharacter::Has(const FString& Id) const {return World && World->State->Skills.Contains(Id);}
 float AETCharacter::MaxHealth() const {return World&&World->State?100+10*World->State->Rank(TEXT("vitality"))+(Has(TEXT("hardy"))?25:0):100;}
@@ -171,10 +180,11 @@ void AETCharacter::Tick(float D)
     CombatTime=FMath::Max(0.f,CombatTime-D);
     if(S->Wake.Body==ETWake::Bug&&WakeCuff)WakeCuff->SetRelativeLocation({49+FMath::Sin(FMath::Clamp(ShotTime/.33f,0.f,1.f)*PI)*22.,30,-27});
     XPNoticeTime=FMath::Max(0.f,XPNoticeTime-D); LevelNoticeTime=FMath::Max(0.f,LevelNoticeTime-D);
+    FieldFeedbackTime=FMath::Max(0.f,FieldFeedbackTime-D);
     EnemyReacquireTime=FMath::Max(0.f,EnemyReacquireTime-D);
     if(!Vehicle)TickJet(D);
     if(Building) {BuildRefresh-=D; if(BuildRefresh<=0) {RefreshBuild(); BuildRefresh=.075f;}}
-    S->StimTime=FMath::Max(0.f,S->StimTime-D); HitTime=FMath::Max(0.f,HitTime-D); MuzzleTime=FMath::Max(0.f,MuzzleTime-D); Muzzle->SetVisibility(MuzzleTime>0);
+    S->StimTime=FMath::Max(0.f,S->StimTime-D); HitTime=FMath::Max(0.f,HitTime-D);
     S->Elapsed+=D; ShotTime=FMath::Max(0.f,ShotTime-D); FireGuard=FMath::Max(0.f,FireGuard-D);
     if(CaptureRetry>0) {CaptureRetry-=D; if(CaptureRetry<=0) SetMouseMode(false);}
     float Move=MoveSkill()*(Has(TEXT("pressure"))?1.06f:1)*(Has(TEXT("endurance"))?1.05f:1);
@@ -183,7 +193,7 @@ void AETCharacter::Tick(float D)
     if(GetVelocity().Size2D()>80&&GetCharacterMovement()->IsMovingOnGround()&&StepTime<=0&&!Climbing) {
         StepTime=Sprinting?.30f:.46f; World->Sound(World->InCity(GetActorLocation())?TEXT("StepCity"):TEXT("StepForest"),Sprinting?.32f:.23f,FMath::FRandRange(.88f,1.12f));
     }
-    Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,Aiming&&!Borer?65.f:90.f,D,12));
+    Camera->SetFieldOfView(FMath::Lerp(90.f,65.f,SightBlend));
     if(Borer&&Aiming) {
         SurveyTime-=D;
         if(SurveyTime<=0) {SurveyReading=World->Geology->Survey(Camera->GetComponentLocation(),Camera->GetForwardVector()); SurveyTime=.15f;}
@@ -207,6 +217,7 @@ void AETCharacter::Tick(float D)
         ReloadTime-=D; if(ReloadTime<=0)
         {
             CurrentMagazine()=CurrentGun().Mag;
+            PoseWeapon(0);
         }
     }
     if(Climbing)
@@ -339,6 +350,7 @@ void AETCharacter::Reload()
     if(!World||Borer||ReloadTime>0||!Panel.IsEmpty()) return; const auto W=CurrentGun();
     if(CurrentMagazine()>=W.Mag) return;
     ReloadTime=W.Reload/(1.f+.06f*World->State->Rank(TEXT("reload")))*(Has(TEXT("pressure"))?.9f:1)*(Has(TEXT("quartermaster"))?.9f:1); Firing=false;
+    ReloadDuration=ReloadTime;StartLoadPose();
     World->Sound(TEXT("Reload"),.5f,1.8f/W.Reload);
 }
 void AETCharacter::Drink()
@@ -365,12 +377,13 @@ void AETCharacter::EquipFrame(int32 I)
     StopBuilding();
     if(Borer) {Borer=false; Firing=Aiming=false; Flashlight->SetVisibility(LampBeforeBorer);}
     World->State->Weapon=I; ReloadTime=0;
+    if(LoadHand)LoadHand->SetVisibility(false,true);
     World->Sound(TEXT("Switch"),.25f);
     const FString Asset=FString::Printf(TEXT("/Game/EARTHtotaled/Art/SM_Weapon%d.SM_Weapon%d"),I,I);
     Gun->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*Asset)); World->DressMesh(Gun,TEXT("Steel"));
 }
-void AETCharacter::Weapon1(){SelectWeapon(0);} void AETCharacter::Weapon2(){SelectWeapon(1);} void AETCharacter::Weapon3(){SelectWeapon(2);}
-void AETCharacter::Weapon4(){SelectWeapon(3);} void AETCharacter::Weapon5(){SelectWeapon(4);} void AETCharacter::Weapon6(){SelectWeapon(5);}
+void AETCharacter::Weapon1(){MenuNumber(0);} void AETCharacter::Weapon2(){MenuNumber(1);} void AETCharacter::Weapon3(){MenuNumber(2);}
+void AETCharacter::Weapon4(){MenuNumber(3);} void AETCharacter::Weapon5(){MenuNumber(4);} void AETCharacter::Weapon6(){MenuNumber(5);}
 void AETCharacter::SetMouseMode(bool Menu)
 {
     auto PC=Cast<APlayerController>(Controller); if(!PC) return;
@@ -392,9 +405,12 @@ void AETCharacter::SetMouseMode(bool Menu)
 void AETCharacter::OpenPanel(const FString& Kind,const FString& Title,const FString& Body)
 {
     if(SweepHeld) ReleaseLoot();
+    const bool Changed=Panel!=Kind||PanelTitle!=Title||PanelBody!=Body;
+    if(Changed){World->StopDialogue();ShowTranscript=false;}
     Panel=Kind; PanelTitle=Title; PanelBody=Body; Firing=Aiming=Sprinting=false; JumpRelease(); GetCharacterMovement()->StopMovementImmediately();
     if(IsValid(Preview)) Preview->SetActorHiddenInGame(true);
     UGameplayStatics::SetGamePaused(this,true); SetMouseMode(true);
+    if(Changed&&Kind!=TEXT("wake"))SpeakPanel(false);
 }
 void AETCharacter::ClosePanel()
 {
@@ -408,8 +424,11 @@ void AETCharacter::ClosePanel()
         if(Origin==TEXT("title")) {Title(); return;}
         if(Origin==TEXT("pause")) {Pause(); return;}
     }
+    if(Panel==TEXT("aim-controls")){Panel.Empty();Pause();return;}
     if(Panel==TEXT("slots")) {SlotAction(TEXT("slot-back")); return;}
     if(Panel==TEXT("death")||Panel==TEXT("title")||Panel==TEXT("confirm-new")) return;
+    if(Panel==TEXT("skills")&&(World->VoiceId=="wakefieldspeed"||World->VoiceId=="wakefieldpower"))World->SpeechQueue.Reset();
+    else World->StopDialogue();
     if(Panel==TEXT("story")) World->State->IntroRead=true;
     Panel.Empty(); Firing=Aiming=Sprinting=false; FireGuard=.25f; CaptureRetry=.1f;
     UGameplayStatics::SetGamePaused(this,false); SetMouseMode(false); World->Save();
@@ -487,7 +506,7 @@ void AETCharacter::Interact()
     }
     if(K==TEXT("siltcache")){
         S->Scrap+=4;S->FarmStores.FindOrAdd(TEXT("Saltroot"))+=2;S->FarmStores.FindOrAdd(TEXT("silt"))+=2;
-        S->Consumed.Add(I->Id);I->Destroy();Focus=nullptr;AddXP(12);World->Say(TEXT("Service hatch / 4 scrap, 2 Saltroot seeds and 2 mineral silt"));World->Save();return;
+        S->Consumed.Add(I->Id);I->Destroy();Focus=nullptr;FieldExperience(12);World->Say(TEXT("Service hatch / 4 scrap, 2 Saltroot seeds and 2 mineral silt"));World->Save();return;
     }
     if(K==TEXT("runboard")){ThreatPanel();return;}
     if(K==TEXT("stake")) {World->Say(TEXT("Equip your survey borer with G and fire at this marked bank."));return;}
@@ -556,6 +575,13 @@ void AETCharacter::Action(const FString& Id)
         if(Id==TEXT("portable-play")) {StayPortable=true;InstalledChoice.Empty();Title();return;}
     }
     if(Id==TEXT("field-music")||((Panel==TEXT("farm")||Panel==TEXT("threatruns")||Panel==TEXT("music"))&&Id.StartsWith(TEXT("field-")))){FieldAction(Id);return;}
+    if(Id==TEXT("aim-controls")&&Panel==TEXT("pause")){AimMenu();return;}
+    if(Panel==TEXT("aim-controls")){AimOption(Id);return;}
+    if(Id==TEXT("field-guidance")&&(Panel==TEXT("pause")||(Panel==TEXT("wake")&&WakePanelNode=="journal"))){
+        S->FreeRoam=!S->FreeRoam;World->Save();World->StopDialogue();
+        World->Speak(S->FreeRoam?TEXT("wakefieldquiet"):TEXT("wakefieldtrack"));return;
+    }
+    if(Id==TEXT("wake-transcript")&&Panel==TEXT("wake")){ShowTranscript=!ShowTranscript;return;}
     if(Panel=="wake"||Id=="wake-journal"){WakeAction(Id);return;}
     if(ETWake::BugPack(*this)&&Panel=="contact"&&Id!="resume"&&Id!="quest"){World->Say(TEXT("Your ordinary pack is safely sealed"));return;}
     if(Panel==TEXT("arrival")) {if(Id==TEXT("skip")) FinishArrival();return;}
@@ -586,12 +612,14 @@ void AETCharacter::Action(const FString& Id)
         if(Panel!=TEXT("death")&&!World->Save()&&!World->Review) {PanelBody=TEXT("Could not save this survivor. Check free disk space and try again."); return;}
         StopBuilding(); Title(); return;
     }
+
     if(Panel==TEXT("title")||Panel==TEXT("confirm-new")) {
         if(Panel==TEXT("title")&&Id==TEXT("continue")&&World->HadSave) ContinueSurvivor();
-        else if(Panel==TEXT("title")&&Id==TEXT("new")) {
+        else if(Panel==TEXT("title")&&(Id==TEXT("new")||Id==TEXT("roam"))) {
+            PendingFreeStart=Id==TEXT("roam");
             if(World->HadSave) OpenPanel(TEXT("confirm-new"),TEXT("Start a new survivor?"),TEXT("Your current survivor will be backed up. Your next run begins at Shelter 09 with fresh gear and an unexplored world."));
-            else StartFresh();
-        } else if(Panel==TEXT("confirm-new")&&Id==TEXT("confirm")) StartFresh();
+            else StartFresh(PendingFreeStart);
+        } else if(Panel==TEXT("confirm-new")&&Id==TEXT("confirm")) StartFresh(PendingFreeStart);
         else if(Panel==TEXT("confirm-new")&&Id==TEXT("cancel")) Title();
         else if(Panel==TEXT("title")&&Id==TEXT("quit")) if(auto PC=Cast<APlayerController>(Controller)) PC->ConsoleCommand(TEXT("quit"));
         return;
@@ -633,8 +661,12 @@ void AETCharacter::Action(const FString& Id)
         {
             SelectedPerk=Key;
             const int Owned=S->Rank(Key),Price=ETField::Cost(P,Owned);
-            if(!Learn||Owned>=ETField::Cap(Key)||S->Points<Price||(!Owned&&!P.Neighbors.ContainsByPredicate([&](const FString& N){return Has(N);}))) return;
+            if(!Learn){World->StopDialogue();World->QueueWords(TEXT("Suit"),FString::Printf(TEXT("%s. Rank %d of %d. %s. Next rank costs %d."),*P.Name,Owned,ETField::Cap(Key),*ETField::Effect(Key,FMath::Min(Owned+1,ETField::Cap(Key))),Price));return;}
+            if(Owned>=ETField::Cap(Key)||S->Points<Price||(!Owned&&!P.Neighbors.ContainsByPredicate([&](const FString& N){return Has(N);}))){World->StopDialogue();World->QueueWords(TEXT("Suit"),Owned>=ETField::Cap(Key)?TEXT("Already mastered."):S->Points<Price?TEXT("You need more skill points."):TEXT("Learn a connected skill first."));return;}
             S->Skills.AddUnique(Key); S->SkillRanks.Add(Key,Owned+1); S->Points-=Price;
+            World->StopDialogue();
+            if(Key=="parkour"||Key=="marksman")World->Speak(Key=="parkour"?TEXT("wakefieldspeed"):TEXT("wakefieldpower"));
+            else World->QueueWords(TEXT("Suit"),P.Name+FString::Printf(TEXT(". Rank %d learned."),Owned+1));
             World->Sound(TEXT("OreChime"),.52f,1.1f); World->Save(); return;
         }
     }

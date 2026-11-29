@@ -17,6 +17,23 @@ for line in lines:
     peak=max(abs(x) for x in values)
     assert peak>.01, ('Silent voice',path)
     values=[x*.78/peak for x in values]
+    # Deliver each cockpit line before the next flight-recorder beat.
+    windows={'wakecrash0':3.87,'wakecrash1':2.85,'wakecrash2':5.85,'wakecrash3':1.85}
+    if line['id'] in windows:
+        last=next(i for i in range(len(values)-1,-1,-1) if abs(values[i])>.003)
+        values=values[:last+int(.065*22050)]
+        limit=round(windows[line['id']]*22050)
+        if len(values)>limit:
+            step=(len(values)-1)/(limit-1)
+            values=[values[round(i*step)] for i in range(limit)]
+    if line['id']=='wakeknockanswer':
+        # Three knuckle taps on the lift grille before Kit recognizes Mara.
+        lead=[0.0]*round(1.18*22050)
+        for t,weight in ((.05,.8),(.31,.65),(.63,.91)):
+            for i in range(2205):
+                s=i/22050
+                lead[round(t*22050)+i]+=weight*math.exp(-s*62)*(.43*math.sin(2*math.pi*277*s)+.24*math.sin(2*math.pi*747*s))
+        values=lead+values
     if line.get('robot'):
         # Keep the clear voice dominant. A quiet delayed, ring-modulated copy suggests a radio.
         source=values[:]

@@ -91,7 +91,11 @@ void AETWorld::RunOutpostChecks(AETCharacter* P,TFunctionRef<void(bool,const FSt
         auto* Guard=AddThreat(Siege,TEXT("bulwark"),Core->Design.Anchor+FVector(110,0,8));
         P->SetActorLocation(Core->Design.Anchor+FVector(-840,0,105));
         const float Integrity=S->Builds[Relay].Integrity;
-        if(Guard) {Guard->AttackTime=0; Guard->Tick(.1f);}
+        if(Guard) {
+            Guard->AttackTime=0; Guard->Tick(.1f);
+            Check(Guard->GroundWindup>0&&S->Builds[Relay].Integrity==Integrity,TEXT("A bulwark braces visibly before damaging the relay"));
+            for(int I=0;I<7&&S->Builds[Relay].Integrity==Integrity;++I)Guard->Tick(.08f);
+        }
         Check(S->Builds[Relay].Integrity<Integrity,TEXT("Charging carapace creature physically damages the relay"));
         TArray<AETAgent*> Wave; for(auto It:LiveThreats) if(RaidMember(It.Key)) Wave.Add(It.Value);
         for(auto* A:Wave) if(IsValid(A)) A->TakeDamage(10000,FDamageEvent(),nullptr,P);

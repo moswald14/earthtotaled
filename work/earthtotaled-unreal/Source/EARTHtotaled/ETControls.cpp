@@ -15,7 +15,7 @@ void AETHUD::DrawControls(AETCharacter* P)
     static const Entry Pages[][9]={
         {{TEXT("W A S D   /   Mouse"),TEXT("Move and look around. The compass and minimap show your nearest city.")},
          {TEXT("Shift   /   Space"),TEXT("Shift sprints. Tap Space twice for two free jumps. Hold the second press to fly. Land to refuel.")},
-         {TEXT("Left / right mouse"),TEXT("Fire or aim. Light aim assist helps near misses while aiming. Toggle it in Pause.")},
+         {TEXT("Left / right mouse"),TEXT("Fire or sight in. Esc, Aim controls changes mouse and sight speed, invert, hold or toggle and light aim assist.")},
          {TEXT("R   /   1-0 or wheel"),TEXT("Reload your magazine or switch between guns. Reserve ammo is unlimited.")},
          {TEXT("E   /   Ctrl"),TEXT("Talk, loot, fell trees or climb marked routes with Climbing Grip. Hold Ctrl near loose loot to sweep.")},
          {TEXT("E / Space at stations"),TEXT("M then R shows both loops and shuttles. L shows local loot. E at the rear takes the lift down. At the yellow edge E waits. Space boards.")},
@@ -65,7 +65,7 @@ void AETHUD::DrawControls(AETCharacter* P)
     auto TabButton=[&](const TCHAR* Id,const TCHAR* Label,float BX,float BY,float BW,bool Active) {
         DrawRect(Active?Mint:Line,BX,BY,BW,35*U);
         Text(Label,BX+12*U,BY+7*U,Active?Ink:Paper,1.22f*U);
-        AddHitBox(FVector2D(BX,BY),FVector2D(BW,35*U),FName(Id),true);
+        Choice({BX,BY},{BW,35*U},FName(Id),Label);
     };
     for(int I=0;I<4;++I) {
         TabButton(Ids[I],Titles[I],Left+I*Tab,Tabs,Tab-4*U,I==P->GuidePage);
@@ -73,6 +73,7 @@ void AETHUD::DrawControls(AETCharacter* P)
     const float Begin=Tabs+49*U,End=Bottom-58*U,Row=(End-Begin)/9;
     const auto& Page=Pages[FMath::Clamp(P->GuidePage,0,3)];
     for(int I=0;I<9;++I) {
+        GuideSpeech+=FString(Page[I].Key)+TEXT(". ")+Page[I].Action+TEXT("\n");
         const float Y=Begin+I*Row;
         DrawLine(Left,Y+Row-1,Left+Inside,Y+Row-1,Line,1);
         const float Scale=1.23f*U,Available=Inside-KeyWidth-12*U;

@@ -29,4 +29,5 @@ namespace ETWake
     bool BugPack(const AETCharacter& P);
     bool CanBuild(const FETWakeSave& S,int Piece);
     void Trial(AETWorld& World,AETCharacter& P);
+    void OutingTrial(AETWorld& World,AETCharacter& P,const FString& Route);
 }

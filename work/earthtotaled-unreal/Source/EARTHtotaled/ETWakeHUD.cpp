@@ -27,8 +27,10 @@ void AETHUD::DrawWake(AETCharacter* P) {
     DrawRect(Leaf.CopyWithNewOpacity(.3f),X+32*U,Y+143*U,W-64*U,U);
     const auto Options=P->WakeChoices();const float Col=440*U;
     const float BodySpace=(H/U-52-(FMath::DivideAndRoundUp(Options.Num(),2)-1)*46-175)*U;
+    auto* Wld=P->World;
+    const FString DisplayBody=P->ShowTranscript?P->PanelBody:Wld->HasSubtitle()?Wld->SubtitleSpeaker+TEXT("\n")+Wld->SubtitleText:ETWake::Objective(S);
     auto Layout=[&](float Font,bool Paint){
-        float Top=0;TArray<FString> Paragraphs;P->PanelBody.ParseIntoArray(Paragraphs,TEXT("\n"),false);
+        float Top=0;TArray<FString> Paragraphs;DisplayBody.ParseIntoArray(Paragraphs,TEXT("\n"),false);
         for(const FString& Para:Paragraphs){
             if(Para.IsEmpty()){Top+=10*Font;continue;}
             TArray<FString> Words;Para.ParseIntoArrayWS(Words);FString Line;
@@ -46,21 +48,25 @@ void AETHUD::DrawWake(AETCharacter* P) {
         const float L=X+(32+(I%2)*464)*U,T=Y+(H/U-52-(FMath::DivideAndRoundUp(Options.Num(),2)-1-I/2)*46)*U;
         DrawRect(I==Options.Num()-1?FLinearColor(.14,.21,.17):FLinearColor(.24,.33,.24),L,T,Col,38*U);
         DrawRect(I==Options.Num()-1?Mute:Leaf,L,T,3*U,38*U);
-        Text(Options[I].Value,L+13*U,T+7*U,Cream,1.1f*U);
-        AddHitBox({L,T},{Col,38*U},FName(*Options[I].Key),true);
+        Text(FString::Printf(TEXT("%d   %s"),I+1,*Options[I].Value),L+13*U,T+7*U,Cream,1.1f*U);
+        Choice({L,T},{Col,38*U},FName(*Options[I].Key),Options[I].Value);
     }
+    const float TX=X+W-272*U,TY=Y+14*U;
+    const FString Label=P->ShowTranscript?TEXT("Hide transcript"):TEXT("Full transcript");
+    Text(Label+TEXT("   /   F3 replay"),TX,TY+7*U,Mute,.93f*U);
+    Choice({TX,TY},{252*U,30*U},TEXT("wake-transcript"),Label);
 }
 void AETHUD::DrawWakeTrail(AETCharacter* P) {
     auto& W=*P->World;const auto& S=W.State->Wake;const float U=FMath::Clamp(FMath::Min(Canvas->SizeX/1300.f,Canvas->SizeY/800.f),.7f,1.4f);
     if(W.WakeFlash>0)DrawRect(FLinearColor(.85,1,.75,FMath::Min(.56f,W.WakeFlash*.17f)),0,0,Canvas->SizeX,Canvas->SizeY);
-    if(S.Chapter==Missing&&W.State->ArrivalStage==1){Text(TEXT("J   Kit's field journal"),32,136,Mute,.92f);return;}
+    if(!W.State->FreeRoam&&S.Chapter==Missing&&W.State->ArrivalStage==1){Text(TEXT("J   Kit's field journal"),32,136,Mute,.92f);return;}
     auto XY=Waypoint(W);auto Delta=XY-FVector2D(P->GetActorLocation());double Range=Delta.Size();
     const auto Angle=FMath::FindDeltaAngleDegrees(double(P->GetControlRotation().Yaw),FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X)));
     FString Guide=FString::Printf(TEXT("%s   %.0f m   %s     /     J  journal   M  atlas"),*Destination(S),Range/100,FMath::Abs(Angle)<10?TEXT("ahead"):Angle>0?TEXT("turn right"):TEXT("turn left"));
-    Text(Guide,32,133,Signal,.91f);
+    if(!W.State->FreeRoam)Text(Guide,32,133,Signal,.91f);
     if(S.Chapter==Vault&&Range<1500){
         const double T=W.State->Elapsed;DrawRect(Signal.CopyWithNewOpacity(.10f+.08f*FMath::Sin(T*9)),0,0,Canvas->SizeX,4*U);}
-    if(Range>300||Target(S)=="vault"){
+    if(!W.State->FreeRoam&&(Range>300||Target(S)=="vault")){
         FVector Pos(XY,W.SurfaceHeight(XY.X,XY.Y)+195);const auto HUD=Project(Pos);
         if(FMath::Abs(Angle)<72&&HUD.Z>0&&HUD.X>28&&HUD.X<Canvas->SizeX-70&&HUD.Y>150&&HUD.Y<Canvas->SizeY-150){
             float X=HUD.X,Y=HUD.Y,R=7*U;DrawLine(X,Y-R,X+R,Y,Signal,2*U);DrawLine(X+R,Y,X,Y+R,Signal,2*U);

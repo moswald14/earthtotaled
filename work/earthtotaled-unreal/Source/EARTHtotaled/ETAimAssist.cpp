@@ -18,7 +18,7 @@ FVector AETCharacter::AssistedDirection(FVector Eye,FVector Direction,double Ran
     FVector Best=Direction;
     for(TActorIterator<AETAgent> It(GetWorld());It;++It) {
         const auto* A=*It;
-        if(A->Health<=0||A->Kind==TEXT("deer")||!A->Awake()||A->IsHidden()||!A->GetActorEnableCollision()||A->Parts.IsEmpty()) continue;
+        if(A->Health<=0||A->Kind==TEXT("deer")||A->WakeTruce()||!A->Awake()||A->IsHidden()||!A->GetActorEnableCollision()||A->Parts.IsEmpty()) continue;
         const FVector Offset=A->Parts[0]->Bounds.Origin-Eye;
         const double Length=Offset.Size();
         if(Length<5||Length>Unblocked) continue;

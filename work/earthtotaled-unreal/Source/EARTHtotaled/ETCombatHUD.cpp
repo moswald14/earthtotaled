@@ -124,7 +124,7 @@ void AETHUD::DrawCombat(AETCharacter& P)
         const float BarH=Driving?7*U:11*U;
         DrawRect(Back,X,Y,Width,34*U+BarH);
         const auto* Voice=ETCombat::Voice(Enemy->Kind);
-        Text(Voice->Name,X+10*U,Y+3*U,Ink,1.27f*U);
+        Text(Enemy->DroneWindup>0?FString(Voice->Name)+TEXT("   /   charging"):FString(Voice->Name),X+10*U,Y+3*U,Ink,1.27f*U);
         const auto Values=FString::Printf(TEXT("%d / %d"),FMath::CeilToInt(Enemy->Health),FMath::CeilToInt(Enemy->FullHealth));
         float TW,TH;GetTextSize(Values,TW,TH,GEngine->GetSmallFont(),.88f*U);
         Text(Values,X+Width-TW-10*U,Y+6*U,Gold,.88f*U);

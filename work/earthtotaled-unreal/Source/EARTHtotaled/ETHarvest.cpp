@@ -43,7 +43,7 @@ bool AETWorld::FellTree(const FHitResult& Hit)
         Tree->SetActorEnableCollision(false); Tree->GetStaticMeshComponent()->SetVisibility(false);
     } else return false;
     State->Consumed.Add(Id); State->Inventory.FindOrAdd(TEXT("wood"))+=8;
-    if(auto* Survivor=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0))) Survivor->AddXP(6);
+    if(auto* Survivor=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0))) Survivor->FieldExperience(6);
     Sound(TEXT("FieldLatch"),.64f,.62f); Say(TEXT("Tree felled   +8 wood   /   B to build")); Save();
     return true;
 }

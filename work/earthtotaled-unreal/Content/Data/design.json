@@ -207,9 +207,10 @@
       "branch": "Mobility",
       "x": 125,
       "y": 190,
-      "cost": 2,
-      "description": "Gain 4% movement speed per rank. The first rank also reduces fall damage by 25%.",
+      "cost": 1,
+      "description": "Gather to burst into a run. Each rank also raises your normal speed. Rank one softens falls.",
       "requires": [
+        "survivor",
         "climb",
         "vitality"
       ]

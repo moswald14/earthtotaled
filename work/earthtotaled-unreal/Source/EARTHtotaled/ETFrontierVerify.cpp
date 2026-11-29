@@ -68,6 +68,8 @@ void AETWorld::RunFrontierChecks(AETCharacter* P,TFunctionRef<void(bool,const FS
     Check(IsValid(Drone)&&LiveThreats.Contains(TEXT("qa-hull/shard1"))&&!State->Threats.Contains(TEXT("qa-hull")),TEXT("Destroyed hull replaced by exactly two tracked hostile shard drones"));
     if(IsValid(Drone)) {
         Drone->AttackTime=0; AtRefuge=false; Drone->Tick(.04f);
+        Check(Drone->DroneWindup>0,TEXT("Detached drone signals its shot before sending a projectile"));
+        for(int Frame=0;Frame<20&&Drone->AttackTime<=0;++Frame)Drone->Tick(.04f);
         AETEnemyBolt* Bolt=nullptr; for(TActorIterator<AETEnemyBolt> It(GetWorld());It;++It) if(It->GetOwner()==Drone) Bolt=*It;
         Check(Bolt!=nullptr,TEXT("A detached drone independently pursues and fires a physical projectile"));
         if(Bolt) {
@@ -104,13 +106,18 @@ void AETWorld::RunFrontierChecks(AETCharacter* P,TFunctionRef<void(bool,const FS
         Check(!IsValid(Stray)&&BeforeSuit==State->Health+State->Armor+State->Shield,TEXT("A stray patrol bolt that reaches the returning survivor cannot bypass checkpoint protection"));
     }
     P->EnemyReacquireTime=0; Patrol->Tick(.02f);
-    auto* Incoming=FindBolt();
+    Check(Patrol->GroundWindup>0&&!FindBolt(),TEXT("A restored Warden braces its cannon before discharging"));
+    auto WaitForShot=[&](){
+        for(int I=0;I<12&&!FindBolt();++I)Patrol->Tick(.04f);
+        return FindBolt();
+    };
+    auto* Incoming=WaitForShot();
     const bool InFlight=Incoming&&BeforeSuit==State->Health+State->Armor+State->Shield;
     P->SetActorLocation(Standing+FVector(550,0,0));
     if(Incoming) for(int32 I=0;I<40&&IsValid(Incoming);++I) Incoming->Tick(.02f);
     Check(InFlight&&BeforeSuit==State->Health+State->Armor+State->Shield,TEXT("A HELIOS bolt travels visibly and misses a survivor who steps out of its path"));
     if(IsValid(Incoming)) Incoming->Destroy();
-    P->SetActorLocation(Standing); Patrol->AttackTime=0; Patrol->Tick(.02f); Incoming=FindBolt();
+    P->SetActorLocation(Standing); Patrol->AttackTime=0; Patrol->Tick(.02f); Incoming=WaitForShot();
     if(Incoming) for(int32 I=0;I<40&&IsValid(Incoming);++I) Incoming->Tick(.02f);
     Check(FMath::IsNearlyEqual(BeforeSuit-State->Health-State->Armor-State->Shield,13.f,.01f),TEXT("An unobstructed HELIOS bolt still deals its thirteen damage on impact"));
     Patrol->AttackTime=1.375f; Patrol->Snapshot(State->Threats[PatrolId]);

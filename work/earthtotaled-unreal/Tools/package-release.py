@@ -18,10 +18,19 @@ assert setup.is_file() and (game/'EARTHtotaled/Content/Data/arrival-line.wav').i
 kit=game/'EARTHtotaled/Content/ModWorkshop'
 for name in ('README.md','starter.earthmod.json','mod.schema.json','AI-BRIEF.txt','Create a mod with ChatGPT.cmd','author.cjs'):
     assert (kit/name).is_file(), f'Missing player author kit file: {name}'
-instructions=f'''EARTHtotaled {version} / Dry Season
+instructions=f'''EARTHtotaled {version} / Shelter 09 field radio
 Choose Game updates on the title or pause menu to install a release and continue
 your survivor. If your old shortcut opens to a black screen, run EARTHtotaled-Setup.exe
 and choose Install and play. Pin EARTHtotaled from Start to follow future updates.
+
+Explore freely starts at Shelter 09 with your Drifter .44. Search caches or fell
+trees with E. Two field finds earn an extra skill point and five earn a second.
+K opens skills. 1 previews Light Footed, 2 previews Clean Shot, Enter trains.
+F3 speaks nearby opportunities, field directions or a menu transcript. Use Up
+and Down to hear menu choices and Enter to select. Esc > Kit's trail switches
+guidance at any time. The flight recorder and campaign can be played by ear.
+Esc > Aim controls adjusts normal and sighted mouse speed, hold/toggle and assist.
+Press R for a visible reload. Watch enemies brace, swing or charge before attacking.
 
 K opens the ranked web. East Dispatch and faction relay boards offer optional night hunts.
 Southwest of Shelter 09, place a pump and cistern within 12 m. Build a bed, press E for

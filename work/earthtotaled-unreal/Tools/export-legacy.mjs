@@ -16,6 +16,12 @@ const quests = vm.runInNewContext('('+read('quests', ';\nfunction createSurvival
 const data = {schema:1, source:'EARTHtotaled browser 4.1.0', weapons, chapters, story, skills:SKILL_NODES, quests:Object.values(quests)};
 // Current Unreal canon uses candybar wrappers; retain IDs and the legacy numeric reward key.
 data.skills = data.skills.map(p => ({...p, name:p.name.replace('Gold Trace','Wrapper Trace'), description:p.description.replace(/\bgold\b/g,'candybar wrappers')}));
+// Preserve Unreal's ranked web when refreshing shared browser design data.
+const designFile=path.join(root,'Content/Data/design.json');
+if (fs.existsSync(designFile)) {
+    const current=JSON.parse(fs.readFileSync(designFile,'utf8'));
+    if (current.skills.some(p => p.id==='momentum')) data.skills=current.skills;
+}
 data.quests = data.quests.map(q => ({...q, reward:q.reward.replace(/\bgold\b/g,'wrappers')}));
 fs.mkdirSync(path.join(root, 'Content/Data'), {recursive:true});
 fs.writeFileSync(path.join(root, 'Content/Data/design.json'), JSON.stringify(data, null, 2)+'\n');

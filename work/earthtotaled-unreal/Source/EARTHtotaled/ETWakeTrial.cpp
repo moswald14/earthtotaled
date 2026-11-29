@@ -24,6 +24,7 @@
 void ETWake::Trial(AETWorld& W,AETCharacter& P) {
     static bool Ran=false;if(Ran||W.WakeLayout==INDEX_NONE||!P.Controller)return;
     FString Route;FParse::Value(FCommandLine::Get(),TEXT("ETWakeTest="),Route);
+    if(Route.StartsWith(TEXT("outing-"))){OutingTrial(W,P,Route);return;}
     if(Route==TEXT("nature-newgames")){ETNature::CheckNewGames(W,P);return;}
     if(Route=="dry-habitat"){W.RunFieldChecks(P,false);return;}
     if(Route=="dry-season"||Route=="dry-resume"||Route=="dry-legacy"){
@@ -229,7 +230,13 @@ void ETWake::Trial(AETWorld& W,AETCharacter& P) {
     Use("thrum");Use("band");Close();
     Check(S.TrailFound==1&&!(S.TrailHeard&1),TEXT("The red case records Kit's habit behind the wristband dialogue"));
     W.SubtitleUntil=0;W.TickWake(P,.5f);Check(W.VoiceId==Clue(CaseFold).Cue&&S.TrailHeard==1,TEXT("The radio waits for the quest speaker and delivers the case clue once"));
-    if(Signs)FindSign("tracks",Hooves);
+    if(Signs&&Route=="bug"){
+        P.Pause();P.Action(TEXT("field-guidance"));P.ClosePanel();
+        const int Practice=W.State->FieldPractice;Use("tracks");
+        Check(P.Panel.IsEmpty()&&W.State->FieldPractice==Practice+1&&W.VoiceId==Clue(Hooves).Cue,TEXT("Free exploration lets Mara hear the physical prints and earn progress while still walking"));
+        Use("tracks");Check(W.State->FieldPractice==Practice+1,TEXT("Replaying a sign cannot pay practice twice"));
+        P.Pause();P.Action(TEXT("field-guidance"));P.ClosePanel();
+    }else if(Signs)FindSign("tracks",Hooves);
     Use("herd");Close();
     Check(S.Chapter==FirstHerd&&S.SharedLead,TEXT("Mara follows Kit's transfer clue and starts the joint rescue"));
     if(Signs)FindSign("fernfold",FernFold);
@@ -309,7 +316,11 @@ void ETWake::Trial(AETWorld& W,AETCharacter& P) {
         Check(P.TrailPage==LiftFold&&P.PanelBody.Contains(TEXT("Three knocks")),TEXT("Field journal browses and replays the custody recording"));
         Close();
     }
-    Use("kit");Check(!S.Rescued()&&S.Chapter==Escort,TEXT("Reached custody by the chosen physical route and freed Kit"));
+    if(Route=="bug"){
+        Use("liftfold");Check(P.WakeChoices().ContainsByPredicate([](const auto& C){return C.Key=="knock";}),TEXT("Found the family knock at the physical lift grille"));
+        P.Action(TEXT("knock"));Check(W.VoiceId==TEXT("wakeknockanswer"),TEXT("Kit recognizes the audible three knocks"));
+    }else Use("kit");
+    Check(!S.Rescued()&&S.Chapter==Escort,TEXT("Reached custody by the chosen physical route and freed Kit"));
     Close();Go(W.WakeSpot("evac")+FVector(0,100,100));for(int N=0;N<160;++N)W.TickWake(P,.05f);
     Use("evac");Check(S.Rescued()&&S.Chapter==Strike,TEXT("Kit followed to the lift before Sunseed became available"));Use("strike");P.Action(TEXT("sunseed"));for(int T=0;T<40;++T)W.TickWake(P,.1f);
     Check(S.Chapter==Home&&S.EndingHerds==(Sponsor==Bug?5:9)&&W.WakeObjects.FindRef("home")&&!W.WakeObjects["home"]->IsHidden(),TEXT("Detonated Sunseed, brought Kit home and populated the ending with the restored herds"));

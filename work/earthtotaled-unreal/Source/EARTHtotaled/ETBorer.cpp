@@ -73,7 +73,7 @@ void AETCharacter::FireBorer()
     World->Sound(TEXT("BorerPulse"),.66f,FMath::FRandRange(.93f,1.05f));
     if(auto* Burst=GetWorld()->SpawnActor<AETBoreBurst>(Hit.ImpactPoint+Hit.ImpactNormal*18,FRotator::ZeroRotator))
         Burst->Ignite(World,Hit.ImpactNormal,!Reward.IsEmpty());
-    AddXP(Reward.IsEmpty()?2:12);
+    if(Reward.IsEmpty())AddXP(2);else FieldExperience(12);
     if(!Reward.IsEmpty()) {World->Sound(TEXT("OreChime"),.45f); Reward+=TEXT("   /   ");}
     World->State->Inventory.FindOrAdd(TEXT("stone"))+=2;
     World->Say(Reward+TEXT("+2 stone"));

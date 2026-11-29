@@ -48,6 +48,6 @@ void AETHUD::DrawReclamation(AETCharacter* P)
     for(int I=0;I<Actions.Num();++I) {
         const float BX=Left+I%3*(CW+Gap),BY=Top+I/3*38*U;
         DrawRect(FLinearColor(.115,.183,.151),BX,BY,CW,32*U);Text(Actions[I].Value,BX+8*U,BY+7*U,Pale,.90f*U);
-        AddHitBox(FVector2D(BX,BY),FVector2D(CW,32*U),FName(*Actions[I].Key),true);
+        Choice({BX,BY},{CW,32*U},FName(*Actions[I].Key),Actions[I].Value);
     }
 }

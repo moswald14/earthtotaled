@@ -60,6 +60,8 @@ void AETCharacter::TickArrival()
     const int Cue=T<4?0:T<7?1:T<13?2:T<15?3:4;
     if(Cue!=FlightCue) {
         FlightCue=Cue;
+        if(Cue<4)World->Speak(FString::Printf(TEXT("wakecrash%d"),Cue));
+        else World->StopDialogue();
         if(Cue==1) World->Sound(TEXT("BorerPulse"),.68f,.56f);
         if(Cue==2) World->Sound(TEXT("JetThrust"),.8f,.55f);
         if(Cue==3) {CrashCapsule(*World);World->Sound(TEXT("WeatherThunder"),.88f,1.4f);World->Sound(TEXT("BorerPulse"),.7f,.75f);}
@@ -97,7 +99,13 @@ void AETCharacter::FinishArrival()
     if(FlightAudio){FlightAudio->Stop();FlightAudio=nullptr;}
     if(FlightCamera){FlightCamera->Destroy();FlightCamera=nullptr;}
     Panel=TEXT("handoff");ClosePanel();
-    World->Say(TEXT("I am going to require a gun   /   Drifter .44 issued. G equips the trench borer."));
+    if(S.FreeRoam){
+        World->Say(TEXT("Drifter .44 ready   /   E to salvage or fell a tree   /   K skills   F3 listen"));
+        World->Speak(TEXT("wakefieldstart"));
+    }else {
+        World->Say(TEXT("I am going to require a gun   /   Drifter .44 issued. G equips the trench borer."));
+        World->Speak(TEXT("wakefirstwatch"));
+    }
 }
 void AETWorld::MakeTrenchStakes()
 {

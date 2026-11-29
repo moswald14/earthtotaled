@@ -161,6 +161,8 @@ public:
     UPROPERTY() int32 Level=1;
     int32 NextLevelXP() const {return FMath::Clamp(Level,1,1000000)*100;}
     UPROPERTY() int32 Points=2;
+    UPROPERTY() bool FreeRoam=false;
+    UPROPERTY() int32 FieldPractice=0;
     UPROPERTY() int32 Weapon=0;
     UPROPERTY() int32 Cores=0;
     UPROPERTY() bool Welcome=false;
@@ -220,6 +222,10 @@ public:
     UPROPERTY() TArray<FVector2D> MapPins;
     UPROPERTY() int32 TrackedPin=INDEX_NONE;
     UPROPERTY() bool LightAimAssist=true;
+    UPROPERTY() int32 LookSensitivity=100;
+    UPROPERTY() int32 SightSensitivity=70;
+    UPROPERTY() bool ToggleSights=false;
+    UPROPERTY() bool InvertLook=false;
     UPROPERTY() TArray<FIntVector> SquareCuts;
     UPROPERTY() TSet<FIntVector> SealedGalleries;
     UPROPERTY() bool SquareBorer=false;
@@ -317,6 +323,13 @@ public:
     void PoseBear(float Stride,float Windup);
     bool BearSwipe(AETCharacter& Player,float Delta,bool Clear);
     float BearWindup=0,BearStride=0;
+    float DroneWindup=0;
+    int32 MotionRig=0;
+    float GaitPhase=0,GaitStrength=0,AttackPose=0,GroundWindup=0;
+    void FitMotion();
+    void PoseMotion(float Delta,FVector Before);
+    UPROPERTY() UStaticMeshComponent* ChargeLamp=nullptr;
+    void SetDroneCharge(float Seconds);
     bool WakeEnemy() const;
     bool WakeTruce() const;
     FIntPoint TownCell=FIntPoint::ZeroValue;
@@ -531,6 +544,13 @@ public:
     void LoadDialogue();
     bool Speak(const FString& Id,const FString& SpeakerOverride=TEXT(""));
     bool HasSubtitle() const;
+    void StopDialogue();
+    void QueueWords(FString Speaker,FString Words);
+    void TickWords();
+    int32 SpeechGeneration=0;
+    bool PreparingWords=false;
+    TArray<TPair<FString,FString>> SpeechQueue;
+    void PlaySpokenSound(USoundBase* Clip);
     void StreamAround(FVector Position, bool Preload=false);
     double RegionDistance(FIntPoint Coord, FVector Position) const;
     void UpdateVisibility(FVector Position);
@@ -660,6 +680,8 @@ public:
     virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* Instigator, AActor* Causer) override;
     UPROPERTY() UCameraComponent* Camera;
     UPROPERTY() UStaticMeshComponent* Gun;
+    UPROPERTY() UStaticMeshComponent* LoadHand;
+    UPROPERTY() UStaticMeshComponent* LoadProp;
     UPROPERTY() UStaticMeshComponent* WakeBody=nullptr;
     UPROPERTY() UStaticMeshComponent* WakeCuff=nullptr;
     void ApplyWakeBody();
@@ -722,6 +744,12 @@ public:
     bool Climbing=false;
     FVector ClimbStart, ClimbEnd;
     float ClimbAlpha=0, ShotTime=0, ReloadTime=0, FallSpeed=0;
+    float ReloadDuration=0,SightBlend=0;
+    float MouseGain() const;
+    void PoseWeapon(float Delta);
+    void StartLoadPose();
+    void AimMenu();
+    void AimOption(const FString& Id);
     float FireGuard=0, CaptureRetry=0;
     float EnemyReacquireTime=0;
     float StepTime=0, HitTime=0, MuzzleTime=0;
@@ -780,7 +808,16 @@ public:
     void PlaceBuild(); void SalvageBuild(); void TurnTool();
     int32 GunRank(int32 Index) const;
     static float NextGunRank(int32 Rank);
-    void Title(); void ContinueSurvivor(); void StartFresh();
+    void Title(); void ContinueSurvivor(); void StartFresh(bool Explore=false);
+    bool PendingFreeStart=false,ShowTranscript=false;
+    double StrideUntil=-1.;
+    FString FieldFeedback;
+    float FieldFeedbackTime=0;
+    void HearContext();
+    void SpeakPanel(bool Full);
+    void MenuNumber(int Index);
+    void PreviousChoice(); void NextChoice(); void UseChoice();
+    void FieldExperience(int32 Amount,bool Gathered=true);
     float SurveyTime=0;
     FString SurveyReading;
     void ToggleBorer();
@@ -836,6 +873,10 @@ public:
     void Text(const FString& Value, float X, float Y, FLinearColor Color=FLinearColor::White, float Scale=1);
     void Wrapped(const FString& Value, float X, float Y, float Width, float Scale=1);
     void Button(const FString& Id, const FString& Label, float X, float Y, float Width=260);
+    void Choice(FVector2D Position,FVector2D Size,FName Id,const FString& Label);
+    void Browse(AETCharacter& Player,int Step);
+    TArray<TPair<FName,FString>> SpokenChoices;
+    FName SpokenFocus; FString SpokenPanel, GuideSpeech;
     void DialogueSubtitle();
     void DrawControls(AETCharacter* Player);
     void DrawReclamation(AETCharacter* Player);

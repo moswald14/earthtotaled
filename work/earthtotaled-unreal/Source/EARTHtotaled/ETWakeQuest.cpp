@@ -25,7 +25,9 @@ namespace {
     }
 }
 void AETCharacter::WakeMessage(FString Title,FString Body,const FString& Cue) {
-    OpenPanel(TEXT("wake"),Title,Body);if(!Cue.IsEmpty())World->Speak(Cue);World->Save();
+    World->StopDialogue();OpenPanel(TEXT("wake"),Title,Body);
+    if(!Cue.IsEmpty())World->Speak(Cue);
+    SpeakPanel(false);World->Save();
 }
 void AETCharacter::WakeJournal() {
     if(Panel=="wake"&&WakePanelNode=="journal"){ClosePanel();return;}
@@ -50,7 +52,16 @@ void AETCharacter::WakeUse(FName Key) {
     WakePanelNode=Key;WakeOffer=0;
     const int ClueIndex=Key=="tracks"?Hooves:Key=="fernfold"?FernFold:Key=="paws"?PawSign:Key=="liftfold"?LiftFold:INDEX_NONE;
     if(ClueIndex!=INDEX_NONE){
-        World->FindTrailClue(ClueIndex);ReadTrail(ClueIndex);return;
+        const bool First=(S.TrailFound&(1<<ClueIndex))==0;
+        if(First)FieldExperience(15);
+        World->FindTrailClue(ClueIndex);
+        if(World->State->FreeRoam&&ClueIndex!=LiftFold){
+            TrailPage=ClueIndex;S.TrailHeard|=1<<ClueIndex;World->StopDialogue();
+            World->Speak(Clue(ClueIndex).Cue);World->Save();
+        }else ReadTrail(ClueIndex);
+        if(First&&(ClueIndex==Hooves||ClueIndex==FernFold||ClueIndex==LiftFold))
+            World->SpeechQueue.Insert(TPair<FString,FString>(FString(),ClueIndex==Hooves?TEXT("wakefieldstep"):ClueIndex==FernFold?TEXT("wakefieldfoil"):TEXT("wakefieldlift")),0);
+        return;
     }
     auto Advance=[&](int Chapter,const TCHAR* Title,const TCHAR* Text,const TCHAR* Cue=TEXT("")){
         S.Chapter=Chapter;World->RefreshWake();WakeMessage(Title,Text,Cue);
@@ -156,6 +167,14 @@ void AETCharacter::WakeAction(const FString& Id) {
         if(Controller)Controller->SetControlRotation(FRotator::ZeroRotator);WakePanelNode="ending";
         WakeMessage(TEXT("THE MORNING AFTER  /  KIT IS HOME"),Outcome(S),TEXT("wakehome"));return;}
     if(Panel!="wake")return;
+    if(Id=="knock"&&WakePanelNode=="trail"&&TrailPage==LiftFold&&S.Chapter==Cell&&(S.TrailFound&((1<<CaseFold)|(1<<FernFold)))){
+        auto* Grille=World->WakeObjects.FindRef("liftfold");
+        if(IsValid(Grille)&&Near(GetActorLocation(),Grille->GetActorLocation(),600)){
+            WakeUse("kit");
+            if(S.Chapter==Escort){World->StopDialogue();World->Speak(TEXT("wakeknockanswer"));World->QueueWords(TEXT("Mara"),Objective(S));}
+        }
+        return;
+    }
     if(Id=="trail-log"&&S.TrailFound){ReadTrail(FMath::FloorLog2(uint32(S.TrailFound)));return;}
     if(WakePanelNode=="trail"&&(Id=="trail-prev"||Id=="trail-next"||Id=="trail-replay")){
         int Page=TrailPage;
@@ -177,7 +196,7 @@ void AETCharacter::WakeAction(const FString& Id) {
     }
     if(Id=="leave-job"&&WakePanelNode=="journal"&&S.TaskSide){S.TaskSide=S.TaskHerd=0;S.ReadSource=false;WakePanelNode=NAME_None;WakeJournal();return;}
     if(Id.StartsWith(TEXT("tune-"))&&S.TaskSide==Frame&&S.ReadSource&&WakePanelNode==FName(*FString::Printf(TEXT("glade%d"),S.TaskHerd))){
-        if(Id.Mid(5)==Frequency(S.TaskHerd))FinishWakeHerd();else {PanelBody=TEXT("The receiver slips out of phase. The herd stays put. Try the band recorded in your journal: ")+FString(Frequency(S.TaskHerd));World->Sound(TEXT("Switch"));}return;
+        if(Id.Mid(5)==Frequency(S.TaskHerd))FinishWakeHerd();else {PanelBody=TEXT("The receiver slips out of phase. The herd stays put. Try the band recorded in your journal: ")+FString(Frequency(S.TaskHerd));World->Sound(TEXT("Switch"));World->StopDialogue();World->QueueWords(TEXT("SALT-7"),PanelBody);}return;
     }
     if(Id=="transform"&&S.Chapter==Vault&&S.VaultLine==4&&((WakePanelNode=="juice"&&WakeOffer==Bug)||(WakePanelNode=="frame"&&WakeOffer==Frame))){
         S.Body=WakeOffer;S.Chapter=Passage;Camera->SetRelativeLocation({0,0,72});World->SetWakePerks();World->State->Points+=2;StopBuilding();Borer=Firing=Aiming=false;ReloadTime=0;ApplyWakeBody();
@@ -200,8 +219,12 @@ TArray<TPair<FString,FString>> AETCharacter::WakeChoices() const {
     if((WakePanelNode=="journal"||WakePanelNode=="dispatch"||WakePanelNode=="report")&&S.Chapter>=Surveys&&S.Chapter<Home&&!S.TaskSide&&NextHerd(S)){
         if(S.Winner()!=Frame)Add(TEXT("job-bug"),TEXT("Bug / silence a relay"));
         if(S.Winner()!=Bug)Add(TEXT("job-frame"),TEXT("Supertech / retune a relay"));}
-    if(WakePanelNode=="journal"){if(S.TrailFound)Add(TEXT("trail-log"),TEXT("Kit's trail / field recordings"));if(S.TaskSide)Add(TEXT("leave-job"),TEXT("Return unfinished job"));Add(TEXT("archives"),TEXT("HELIOS and settlement jobs"));}
+    if(WakePanelNode=="journal"){Add(TEXT("field-guidance"),World->State->FreeRoam?TEXT("Follow Kit's trail"):TEXT("Explore freely"));if(S.TrailFound)Add(TEXT("trail-log"),TEXT("Kit's trail / field recordings"));if(S.TaskSide)Add(TEXT("leave-job"),TEXT("Return unfinished job"));Add(TEXT("archives"),TEXT("HELIOS and settlement jobs"));}
     if(WakePanelNode=="trail"){
+        auto* Grille=World->WakeObjects.FindRef("liftfold");
+        auto* CellDoor=World->WakeObjects.FindRef("kit");
+        if(TrailPage==LiftFold&&S.Chapter==Cell&&(S.TrailFound&((1<<CaseFold)|(1<<FernFold)))&&IsValid(Grille)&&IsValid(CellDoor)&&Near(GetActorLocation(),Grille->GetActorLocation(),600)&&Near(GetActorLocation(),CellDoor->GetActorLocation(),600))
+            Add(TEXT("knock"),TEXT("Answer Kit with three knocks"));
         if(FMath::CountBits(uint32(S.TrailFound))>1){Add(TEXT("trail-prev"),TEXT("Earlier recording"));Add(TEXT("trail-next"),TEXT("Later recording"));}
         Add(TEXT("trail-replay"),TEXT("Play this recording"));Add(TEXT("wake-journal"),TEXT("Current objective"));
     }

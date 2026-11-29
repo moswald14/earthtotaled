@@ -376,6 +376,7 @@ void AETWorld::Tick(float Delta)
 {
     Super::Tick(Delta);
     auto P=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)); if(!P||P->Panel==TEXT("travel")) return;
+    TickWords();
     static const bool ArrivalQA=FParse::Param(FCommandLine::Get(),TEXT("ETLandfallQA"))&&FCString::Strifind(FCommandLine::Get(),TEXT("-UserDir="));
     static const bool WakeQA=FCString::Strifind(FCommandLine::Get(),TEXT("-ETWakeTest="))&&FCString::Strifind(FCommandLine::Get(),TEXT("-UserDir="));
     if(WakeQA)ETWake::Trial(*this,*P);

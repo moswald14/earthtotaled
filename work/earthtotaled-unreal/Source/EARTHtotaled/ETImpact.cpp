@@ -1,5 +1,6 @@
 #include "ETGame.h"
 #include "ETGeology.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
@@ -89,9 +90,7 @@ void AETCharacter::ReceiveImpact(float Damage,const FDamageEvent& Event,AActor* 
 void AETCharacter::TickImpact(float D)
 {
     SuitImpactCooldown=FMath::Max(0.f,SuitImpactCooldown-D);
-    if(SuitFlinch<=0) return;
     SuitFlinch=FMath::Max(0.f,SuitFlinch-D);
-    const float T=SuitFlinch/.24f;
-    Gun->SetRelativeRotation(FRotator(-5.f*T,1.5f*SuitLean.Y*T,5.f*SuitLean.Y*T));
-    Gun->SetRelativeLocation(FVector(78-3*T,19+SuitLean.Y*1.5f*T,-22-T));
+    MuzzleTime=FMath::Max(0.f,MuzzleTime-D);Muzzle->SetVisibility(MuzzleTime>0);
+    PoseWeapon(D);
 }
