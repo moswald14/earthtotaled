@@ -73,8 +73,8 @@
     ]
   },
   "SM_Tree": {
-    "triangles": 3450,
-    "vertices": 6438,
+    "triangles": 3162,
+    "vertices": 5898,
     "materials": [
       "Bark"
     ]
@@ -87,8 +87,8 @@
     ]
   },
   "SM_Pine": {
-    "triangles": 60248,
-    "vertices": 163248,
+    "triangles": 72064,
+    "vertices": 195448,
     "materials": [
       "Bark",
       "Leaf",
@@ -388,8 +388,8 @@
     ]
   },
   "SM_PineB": {
-    "triangles": 63624,
-    "vertices": 172448,
+    "triangles": 57716,
+    "vertices": 156348,
     "materials": [
       "Bark",
       "Leaf",
@@ -397,8 +397,8 @@
     ]
   },
   "SM_Birch": {
-    "triangles": 10314,
-    "vertices": 27030,
+    "triangles": 8394,
+    "vertices": 21846,
     "materials": [
       "BirchBark",
       "Leaf",
@@ -883,6 +883,22 @@
       "Ground",
       "Leaf",
       "Rust"
+    ]
+  },
+  "SM_BladePatch": {
+    "triangles": 1092,
+    "vertices": 2340,
+    "materials": [
+      "DryBlade",
+      "GreenBlade"
+    ]
+  },
+  "SM_RoadWeed": {
+    "triangles": 7136,
+    "vertices": 13656,
+    "materials": [
+      "DryBlade",
+      "GreenBlade"
     ]
   }
 }

@@ -95,7 +95,7 @@ void AETCharacter::StartFresh()
 {
     if(World->Review&&World->JourneyEnding.IsEmpty()) {ContinueSurvivor(); return;}
     auto* Fresh=Cast<UETSave>(UGameplayStatics::CreateSaveGameObject(UETSave::StaticClass()));
-    Fresh->RetroDisplay=false; Fresh->ModernDay=true; Fresh->ClockOffset=ETDay::At(9); Fresh->Seed=World->FrontierQA?84371:FMath::RandRange(1,MAX_int32-1);
+    Fresh->RetroDisplay=false; Fresh->ModernDay=true; Fresh->ClockOffset=ETDay::At(9); Fresh->SeedNewWorld(World->Review||World->FrontierQA,World->State->Seed);
     Fresh->ArrivalStage=World->Review?-1:0; Fresh->LandscapeEdition=1; Fresh->BuildStock=0;
     Fresh->RetroDisplay=World->State->RetroDisplay; Fresh->RenderScale=World->State->RenderScale; Fresh->HasRingDisplay=true;
     Fresh->ViewDistance=World->State->ViewDistance; Fresh->MusicVolume=World->State->MusicVolume; Fresh->MusicMuted=World->State->MusicMuted; Fresh->JazzSource=World->State->JazzSource; Fresh->JazzTrack=World->State->JazzTrack; Fresh->WeatherVolume=World->State->WeatherVolume;

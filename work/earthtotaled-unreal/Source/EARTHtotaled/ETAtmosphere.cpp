@@ -1,5 +1,7 @@
 #include "ETGame.h"
 #include "Engine/World.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -148,7 +150,16 @@ void AETWorld::TickAtmosphere(float Delta)
     if(UGameplayStatics::IsGamePaused(this)) return;
     const FVector Eye=P->Camera->GetComponentLocation();
     AtmosphereAge+=Delta; ShelterTick-=Delta;
-    if(ShelterTick<=0) {ShelterTick=.3f; Sheltered=IsSheltered(Eye);}
+    if(ShelterTick<=0) {
+        ShelterTick=.3f; Sheltered=IsSheltered(Eye);
+        static TWeakObjectPtr<UMaterialParameterCollection> FoliageWind;
+        if(!FoliageWind.IsValid())FoliageWind=LoadObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/EARTHtotaled/Materials/MPC_WoodlandWind.MPC_WoodlandWind"));
+        if(FoliageWind.IsValid())if(auto* Wind=GetWorld()->GetParameterCollectionInstance(FoliageWind.Get())){
+            static const FName Strength(TEXT("Strength"));float Previous;
+            if(Wind->GetScalarParameterValue(Strength,Previous)&&!FMath::IsNearlyEqual(Previous,Weather.Wind,.005f))
+                Wind->SetScalarParameterValue(Strength,Weather.Wind);
+        }
+    }
     if(Clouds) Clouds->SetWorldLocation(FVector(Eye.X,Eye.Y,Eye.Z-800));
     RainTick+=Delta;
     if(RainTick>=.05f) {UpdateRain(FMath::Min(RainTick,.2f),Eye); RainTick=0;}

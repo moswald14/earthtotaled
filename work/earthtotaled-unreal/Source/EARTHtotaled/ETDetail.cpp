@@ -1,4 +1,6 @@
 #include "ETWake.h"
+#include "ETNature.h"
+#include "ETGeology.h"
 #include "ETGame.h"
 #include "Engine/World.h"
 #include "Components/TextRenderComponent.h"
@@ -44,6 +46,7 @@ void AETRegion::AddDetails()
     TMap<FString,UHierarchicalInstancedStaticMeshComponent*> DetailMeshes;
     auto Detail=[&](const TCHAR* Asset,const TCHAR* Material,FVector P,FVector Scale,float Yaw,const TCHAR* Range) {
         if(ETWake::Reserved(W->State->Wake,FVector2D(P))||OnHighway(FVector2D(P),120)||InHighwayGrounds(FVector2D(P))) return;
+        if(W->State->NaturalWorld&&(InFloraClearing(FVector2D(P),170.)||W->Geology->SurfaceOpening(P.X,P.Y)<68.))return;
         UHierarchicalInstancedStaticMeshComponent* H=DetailMeshes.FindRef(Asset);
         if(!H) {
             H=NewObject<UHierarchicalInstancedStaticMeshComponent>(this); H->SetupAttachment(Terrain);
@@ -56,7 +59,8 @@ void AETRegion::AddDetails()
             H->SetCastShadow(Name!=TEXT("SM_Fern")&&Name!=TEXT("SM_Shrub"));
             H->RegisterComponent(); Instances.Add(H); DetailMeshes.Add(Name,H);
         }
-        const FTransform Transform(FRotator(0,Yaw,0),P-Origin,Scale);
+        const double Lean=W->State->NaturalWorld?4.*ETMath::Noise(P.X/368.,P.Y/483.,W->State->Seed):0.;
+        const FTransform Transform(FRotator(Lean,Yaw,Lean*.64),P-Origin,Scale);
         if(W->IsTree(FName(Asset))) {
             if(W->State->Consumed.Contains(W->TreeId(P))) return;
             if(TreeTrunks) TreeTrunks->AddInstance(Transform);
@@ -71,7 +75,37 @@ void AETRegion::AddDetails()
         return true;
     };
     // Patches, gaps and decaying timber give the forest a floor rather than a uniform tree grid.
-    for(int32 Patch=0;Patch<36;++Patch) {
+    if(W->State->NaturalWorld) {
+        // Each elliptical thicket belongs to its centre. Sample neighboring centres too,
+        // then let each streamed region draw only the instances on its side of the seam.
+        constexpr double CellWidth=4090.;
+        const int X0=FMath::FloorToInt32((Origin.X-2100.)/CellWidth),X1=FMath::FloorToInt32((Origin.X+W->RegionSize+2100.)/CellWidth);
+        const int Y0=FMath::FloorToInt32((Origin.Y-2100.)/CellWidth),Y1=FMath::FloorToInt32((Origin.Y+W->RegionSize+2100.)/CellWidth);
+        for(int CY=Y0;CY<=Y1;++CY)for(int CX=X0;CX<=X1;++CX) {
+            const uint32 PatchSeed=W->SeedFor({CX,CY},5407);
+            FRandomStream Sites(PatchSeed);
+            const FVector2D Center((CX+Sites.FRand())*CellWidth,(CY+Sites.FRand())*CellWidth);
+            const double Grove=ETNature::Grove(Center.X,Center.Y,W->State->Seed);
+            if(Sites.FRand()>.23+.69*FMath::SmoothStep(-.56,.55,Grove))continue;
+            const double A=Sites.FRandRange(0.,UE_TWO_PI),Length=Sites.FRandRange(490.,1840.),Width=Length*Sites.FRandRange(.32,.82);
+            const FVector2D Axis(FMath::Cos(A),FMath::Sin(A)),Side(-Axis.Y,Axis.X);
+            const int Count=Sites.RandRange(8,33);
+            for(int I=0;I<Count;++I) {
+                FRandomStream Sprig(ETMath::Mix(PatchSeed^uint32(I+1)));
+                const double Theta=Sprig.FRandRange(0.,UE_TWO_PI),Radius=FMath::Sqrt(Sprig.FRand());
+                const double Along=FMath::Cos(Theta)*Radius;
+                const auto XY=Center+Axis*(Length*Along)+Side*(Width*(FMath::Sin(Theta)*Radius+.19*(1.-Along*Along)));
+                FVector P(XY,0);
+                if(!ForestClear(P)||InFloraClearing(XY,160.)||W->DryDepth(P.X,P.Y)>125)continue;
+                P.Z=W->SurfaceHeight(P.X,P.Y)-3.;
+                const float Pick=Sprig.FRand(),Size=Sprig.FRandRange(.46f,1.13f),Yaw=Sprig.FRandRange(0,360);
+                const FVector Scale(Size,Size*Sprig.FRandRange(.78,1.16),Size*Sprig.FRandRange(.84,1.22));
+                if(I==0&&Pick>.65f)Detail(TEXT("SM_FallenLog"),TEXT("Bark"),P,Scale,Yaw,TEXT("ET_DetailMid"));
+                else if(I==1&&Pick>.75f)Detail(TEXT("SM_Stump"),TEXT("Bark"),P,Scale,Yaw,TEXT("ET_DetailMid"));
+                else Detail(Pick<.28f?TEXT("SM_Shrub"):TEXT("SM_Fern"),TEXT("Grass"),P,Scale,Yaw,TEXT("ET_DetailNear"));
+            }
+        }
+    } else for(int32 Patch=0;Patch<36;++Patch) {
         FVector Center=Origin+FVector(Decor.FRandRange(1100,30900),Decor.FRandRange(1100,30900),0);
         if(!ForestClear(Center)) continue;
         for(int32 I=0;I<16;++I) {

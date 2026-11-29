@@ -87,18 +87,5 @@ for seg in range(18):
     def pt(x,t):return (x,52*math.cos(t),51+52*math.sin(t))
     pts=[pt(-66,a),pt(66,a),pt(66,b),pt(-66,b)];m.paint('Rust').face(pts);m.face(pts[::-1])
 m.save('SM_DryCulvert')
-# Tileable Voronoi cracks and salt-flecked clay.
-from PIL import ImageFilter
-r=random.Random(2253); size=256
-centers=[(x*32+r.randrange(8,25),y*32+r.randrange(8,25)) for y in range(8) for x in range(8)]
-tile=Image.new('RGB',(size,size)); px=tile.load()
-for y in range(size):
-    for x in range(size):
-        ds=[]
-        for j in (-1,0,1):
-            for i in (-1,0,1):
-                a,b=centers[((y//32+j)%8)*8+(x//32+i)%8]
-                dx=(x-a+128)%256-128;dy=(y-b+128)%256-128;ds.append(math.hypot(dx,dy))
-        ds.sort(); v=min(1,(ds[1]-ds[0])*.9); t=r.uniform(-9,9)
-        px[x,y]=tuple(int(c+a*v+t) for c,a in ((54,91),(43,74),(34,60)))
-tile.save(OUT/'T_CrackedSilt.png')
+from silt_clay import write_cracked_silt
+write_cracked_silt(OUT/'T_CrackedSilt.png')

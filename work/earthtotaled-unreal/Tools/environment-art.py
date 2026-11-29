@@ -43,21 +43,28 @@ def leaf(m,p,d,length,width,twist=0,flat=False):
 
 def pine(seed,name,height=1580):
     r=random.Random(seed); m=Mesh(); m.paint('Bark')
-    spine=[(20*math.sin(j*.46),15*math.sin(j*.7),j*height/16) for j in range(17)]
+    aspect=r.uniform(0,TAU); bow=r.uniform(20,58); sweep=r.uniform(-48,52)
+    def trunk(t):
+        bend=bow*math.sin(t*math.pi*1.4)+sweep*t*t
+        return (math.cos(aspect)*bend-13*math.sin(aspect)*math.sin(t*6),
+                math.sin(aspect)*bend+13*math.cos(aspect)*math.sin(t*6),t*height)
+    spine=[trunk(j/16) for j in range(17)]
     tube(m,spine,[max(1,32*(1-j/17)**1.1) for j in range(17)],28)
     for a in [0,.8,2.1,3.2,4.7]:
         tube(m,[(0,0,45),(math.cos(a)*55,math.sin(a)*55,12),(math.cos(a)*105,math.sin(a)*105,0)],[18,10,1],8)
     for tier in range(14):
-        z=310+tier*(height-390)/14; spread=(height-z)*.255+r.uniform(-18,20)
-        for b in range(6):
-            if r.random()<.11: continue
-            a=b*TAU/6+tier*2.399+r.uniform(-.32,.32); direction=(math.cos(a),math.sin(a),0)
-            start=(20*math.sin(z/height*7.36),15*math.sin(z/height*11.2),z)
-            end=add(start,add(mul(direction,spread), (0,0,r.uniform(-70,20))))
-            mid=add(mix(start,end,.55),(0,0,-22))
+        level=height*(.19+tier*.054); count=r.randint(4,7); turn=r.uniform(0,TAU)
+        for b in range(count):
+            a=b*TAU/count+turn+r.uniform(-.30,.30)
+            if tier<9 and math.cos(a-aspect)>.58 and r.random()<.30: continue
+            z=level+r.uniform(-32,32); spread=(height-z)*r.uniform(.20,.30)*(1+.18*math.cos(a-aspect))
+            start=trunk(z/height); direction=(math.cos(a),math.sin(a),0)
+            end=add(start,add(mul(direction,spread),(0,0,r.uniform(-65,26))))
+            twist=r.uniform(-.15,.15)*spread
+            mid=add(mix(start,end,.53),(-direction[1]*twist,direction[0]*twist,-spread*r.uniform(.07,.17)))
             m.paint('Bark'); tube(m,[start,mid,end],[max(2.5,spread*.025),3.2,.7],8)
             for t in range(1,6):
-                fraction=.22+t*.13; origin=mix(start,end,fraction)
+                fraction=.22+t*.13; origin=mix(start,mid,fraction/.53) if fraction<.53 else mix(mid,end,(fraction-.53)/.47)
                 for side in [-1,1]:
                     twig_angle=a+side*r.uniform(.45,.88)
                     size=spread*(1-fraction)*r.uniform(.45,.7)+22
@@ -74,20 +81,24 @@ def pine(seed,name,height=1580):
 
 def birch(seed,name,bare=False):
     r=random.Random(seed); m=Mesh(); m.paint('BirchBark' if not bare else 'Bark')
-    spine=[(28*math.sin(j*.38),j*5,j*115) for j in range(11)]
+    a0=r.uniform(0,TAU); lean=r.uniform(32,76)
+    def trunk(t):
+        return (lean*t*t+28*math.sin(t*4+a0)-28*math.sin(a0),38*math.sin(t*3.6)*math.cos(a0)+18*t,1150*t)
+    spine=[trunk(j/10) for j in range(11)]
     tube(m,spine,[max(2,24-j*2.1) for j in range(11)],14)
     for j in range(13):
-        z=410+j*48; a=j*2.399+r.uniform(-.4,.4); length=r.uniform(160,290)*(1-(z-410)/1100)
-        p=(28*math.sin(z/115*.38),z/23,z)
+        z=361+j*48+r.uniform(-23,23); a=j*2.399+r.uniform(-.6,.6); length=r.uniform(147,300)*(1-(z-410)/1100)
+        p=trunk(z/1150)
         end=add(p,(math.cos(a)*length,math.sin(a)*length,r.uniform(180,310)))
-        mid=add(mix(p,end,.5),(0,0,-40)); tube(m,[p,mid,end],[8,4,1],9)
-        for k in range(6):
-            t=.26+k*.13; origin=mix(p,end,t); aa=a+(-1 if k%2 else 1)*r.uniform(.65,1.3)
+        mid=add(mix(p,end,.5),(-math.sin(a)*22,math.cos(a)*22,-40)); tube(m,[p,mid,end],[8,4,1],9)
+        for k in range(r.randint(4,6)):
+            t=.26+k*.13; origin=mix(p,mid,t*2) if t<.5 else mix(mid,end,(t-.5)*2); aa=a+(-1 if k%2 else 1)*r.uniform(.65,1.3)
             tip=add(origin,(math.cos(aa)*r.uniform(70,130),math.sin(aa)*r.uniform(70,130),r.uniform(25,90)))
-            m.paint('BirchBark' if not bare else 'Bark'); tube(m,[origin,mix(origin,tip,.5),tip],[2.5,1.3,.2],6)
+            elbow=add(mix(origin,tip,.5),(-8*math.sin(aa),8*math.cos(aa),-10))
+            m.paint('BirchBark' if not bare else 'Bark'); tube(m,[origin,elbow,tip],[2.5,1.3,.2],6)
             if not bare:
                 for q in range(11):
-                    pos=mix(origin,tip,.1+q*.085)
+                    t=.1+q*.085; pos=mix(origin,elbow,t*2) if t<.5 else mix(elbow,tip,(t-.5)*2)
                     m.paint('Leaf' if q%4 else 'Moss')
                     for s in [-1,1]:
                         da=aa+s*r.uniform(.65,1.25)
@@ -98,21 +109,23 @@ def birch(seed,name,bare=False):
 def understory():
     r=random.Random(73); m=Mesh()
     for i in range(11):
-        a=i*2.399; length=r.uniform(65,100)
-        points=[(math.cos(a)*length*t,math.sin(a)*length*t,12+length*1.05*math.sin(t*2.1)) for t in [0,.25,.5,.75,1]]
+        a=i*2.399+r.uniform(-.32,.32); length=r.uniform(54,106); bend=r.uniform(-.43,.43)
+        def frond(t): return (math.cos(a+bend*t)*length*t,math.sin(a+bend*t)*length*t,12+length*1.05*math.sin(t*2.1))
+        points=[frond(t) for t in [0,.25,.5,.75,1]]
         m.paint('Moss'); tube(m,points,[1.2,1,.8,.5,.12],5)
         m.paint('Leaf')
         for j in range(1,16):
-            t=j/17; p=(math.cos(a)*length*t,math.sin(a)*length*t,12+length*1.05*math.sin(t*2.1))
+            t=j/17; p=frond(t)
             for s in [-1,1]:
                 aa=a+s*1.1; leaf(m,p,(math.cos(aa),math.sin(aa),.18),25*math.sin(math.pi*t)**.6,3.2*(1-t)+1.0,s*.2)
     m.save('SM_Fern')
     m=Mesh()
     for i in range(15):
         a=i*2.399; end=(math.cos(a)*r.uniform(50,110),math.sin(a)*r.uniform(50,110),r.uniform(90,175))
-        m.paint('Bark'); tube(m,[(0,0,0),mul(end,.55),end],[3.5,1.8,.2],7)
+        elbow=add(mul(end,.55),(-math.sin(a)*16,math.cos(a)*16,-11))
+        m.paint('Bark'); tube(m,[(0,0,0),elbow,end],[3.5,1.8,.2],7)
         for j in range(8):
-            p=mul(end,.3+j*.09)
+            t=.3+j*.09; p=mix((0,0,0),elbow,t/.55) if t<.55 else mix(elbow,end,(t-.55)/.45)
             m.paint('Leaf' if i%3 else 'Moss')
             for s in [-1,1]:
                 aa=a+s*1.1; leaf(m,p,(math.cos(aa),math.sin(aa),.1),r.uniform(23,38),r.uniform(7,13),r.uniform(-.8,.8))
@@ -364,5 +377,10 @@ def generate(textures=True):
 
 if __name__=='__main__':
     import sys
-    if '--ground-only' in sys.argv: texture('Ground',(68,62,43),2048)
+    if '--forest-only' in sys.argv:
+        import runpy
+        pine(138,'SM_Pine'); pine(238,'SM_PineB',1370); birch(861,'SM_Birch'); birch(73,'SM_Tree',True); understory()
+        runpy.run_path(str(Path(__file__).with_name('make-reclamation.py')))['vegetation']()
+        detail=OUT/'mesh-detail.json'; prior=json.loads(detail.read_text()); prior.update(STATS); detail.write_text(json.dumps(prior,indent=2))
+    elif '--ground-only' in sys.argv: texture('Ground',(68,62,43),2048)
     else: generate('--meshes-only' not in sys.argv)

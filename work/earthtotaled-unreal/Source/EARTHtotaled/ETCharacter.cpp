@@ -242,16 +242,22 @@ void AETCharacter::Tick(float D)
 void AETCharacter::BaseChange()
 {
     Super::BaseChange();
-    // The viaduct has its own right of way. Carry a grounded passenger through each
-    // frame's full track displacement, including frames spent streaming a city.
-    GetCharacterMovement()->bFastAttachedMove=AETRingLine::PassengerLine(*this)!=nullptr;
+    auto* Move=GetCharacterMovement();
+    const auto* Line=Cast<AETRingLine>(GetMovementBaseActor(this));
+    const bool OnDeck=Line&&GetMovementBaseObject()==Line->Deck;
+    // Carry a short hop through bends in the same frame of reference as the deck.
+    // Unreal releases the base and imparts train velocity when the jumper clears it.
+    Move->bFastAttachedMove=OnDeck;
+    Move->bStayBasedInAir=OnDeck;
+    if(OnDeck) Move->StayBasedInAirHeight=165.f;
 }
 void AETCharacter::Landed(const FHitResult& Hit)
 {
     if(auto* Line=Cast<AETRingLine>(Hit.GetActor());Line&&Hit.GetComponent()==Line->Deck) {
         // Walking is relative to a movement base. Keep the landing impulse in the deck's frame.
         auto* Move=GetCharacterMovement();
-        const FVector Relative=Move->Velocity-Hit.GetComponent()->GetComponentVelocity();
+        const bool KeptBase=Move->bStayBasedInAir&&GetMovementBaseObject()==Line->Deck;
+        const FVector Relative=KeptBase?Move->Velocity:Move->Velocity-Hit.GetComponent()->GetComponentVelocity();
         const FVector Tangent=FVector(Relative.X,Relative.Y,0).GetClampedToMaxSize(Move->MaxWalkSpeed);
         Move->Velocity.X=Tangent.X; Move->Velocity.Y=Tangent.Y;
         FallSpeed=FMath::Min(0.f,float(Relative.Z));

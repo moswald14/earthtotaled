@@ -1,5 +1,6 @@
 #include "ETField.h"
 #include "ETGeology.h"
+#include "ETGroundFinish.h"
 #include "ProceduralMeshComponent.h"
 
 double AETWorld::SurfaceHeight(double X,double Y) const
@@ -58,11 +59,8 @@ bool AETRegion::BuildTerrainSlice()
         const double WX=Origin.X+X*Step,WY=Origin.Y+Y*Step; FVector N;
         if(X==0||X==Grid||Y==0||Y==Grid) N=FVector(World->Height(WX-80,WY)-World->Height(WX+80,WY),World->Height(WX,WY-80)-World->Height(WX,WY+80),160);
         else N=FVector(TerrainVertices[Y*(Grid+1)+X-1].Z-TerrainVertices[Y*(Grid+1)+X+1].Z,TerrainVertices[(Y-1)*(Grid+1)+X].Z-TerrainVertices[(Y+1)*(Grid+1)+X].Z,2*Step);
-        const double Depth=World->DryDepth(WX,WY); double Stream,Lake; ETField::Basin({WX,WY},World->State->Seed,Stream,Lake);
-        const float Clay=FMath::SmoothStep(16.,130.,Depth);
-        const float Salt=Clay*FMath::Max(0.,1.-FMath::Abs(Lake-.86)/.14);
-        Colors.Add(FLinearColor(Clay,Salt,0,1));
-        N.Normalize(); Normals.Add(N); UV.Add(FVector2D(WX/400,WY/400));
+        const auto Paint=ETNature::GroundFinish(*World,WX,WY);
+        N.Normalize(); Normals.Add(N);UV.Add(Paint.UV);Colors.Add(Paint.Color);
         Tangents.Add(FProcMeshTangent(FVector(1,0,-N.X/FMath::Max(.01,N.Z)).GetSafeNormal(),false));
     }
     TerrainIndices(Grid,Indices);

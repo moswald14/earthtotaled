@@ -95,6 +95,23 @@ TArray<FCavity> UETGeology::Gallery(FIntVector Cell) const
     const FVector Center((Cell.X+.5)*GalleryWidth,(Cell.Y+.5)*GalleryWidth,(Cell.Z+1)*GalleryDepth-Depth);
     const FVector Far=Center+Along*1050+Side*260-FVector(0,0,170);
     const FVector Branch=Center-Along*570+Side*730-FVector(0,0,110);
+    if(World->State->NaturalWorld) {
+        TArray<FCavity> Shapes;
+        auto Passage=[&](FVector Start,FVector End,double Width) {
+            const FVector Axis=(End-Start).GetSafeNormal2D(),Across(-Axis.Y,Axis.X,0.);
+            const double Bend=R.FRandRange(-185,185),Undulation=R.FRandRange(-58,58);
+            FVector Prev=Start;
+            for(int I=1;I<=4;++I) {
+                const double T=I*.25,Arc=FMath::Sin(UE_PI*T);
+                const FVector Next=FMath::Lerp(Start,End,T)+Across*(Bend*Arc)+FVector(0,0,Undulation*Arc);
+                Shapes.Add({Prev,Next,Width*R.FRandRange(.91,1.08)});Prev=Next;
+            }
+        };
+        const FVector Fork=Center-Along*350;
+        Passage(Center-Along*1120,Fork,255);Passage(Fork,Center,255);Passage(Center,Far,305);
+        Shapes.Add({Far-Along*60,Far+Along*85,400});Passage(Fork,Branch,225);
+        return Shapes;
+    }
     return {{Center-Along*1120,Center,255},{Center,Far,305},{Far,Far,430},{Center-Along*350,Branch,225}};
 }
 void UETGeology::Initialize(AETWorld* InWorld)
@@ -136,6 +153,13 @@ void UETGeology::IndexCut(FIntVector Cut,TSet<FIntVector>& Dirty,bool Square,boo
             TouchChunk(Key,Dirty).BoxCenters.Add(P);
         });
         P.Z-=World->SurfaceHeight(P.X,P.Y);
+    } else if(World->State->NaturalWorld) {
+        // Keep the whole lobe within the envelope checked by the Borer's foundation guard.
+        const uint32 Seed=World->State->Seed;
+        const double Bend=ETMath::Noise(P.X/1280.,P.Y/990.,Seed+811u)*UE_PI;
+        const FVector Grain(FMath::Cos(Bend),FMath::Sin(Bend),.18*FMath::Sin(P.Z/447.+Bend));
+        const double Reach=22.+14.*ETMath::Noise(P.Z/520.,P.X/810.,Seed+877u);
+        AddCavity({P-Grain*Reach,P+Grain*Reach,PulseRadius-Reach*1.03},Dirty);
     } else AddCavity({P,P,PulseRadius},Dirty);
     const FVector Margin(PulseRadius+Step+45);
     ForCells(CellFor(P-Margin,GalleryWidth,GalleryDepth),CellFor(P+Margin,GalleryWidth,GalleryDepth),[&](FIntVector Cell) {

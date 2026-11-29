@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ETNavigation.h"
+#include "ETTerrainMath.h"
 
 namespace ETRing
 {
@@ -54,10 +55,6 @@ namespace ETRing
     inline int SpanCount(int Line) {return Shuttle(Line)?ShuttleSpans:Spans;}
     inline int StopCount(int Line) {return Shuttle(Line)?2:Stops;}
     inline double StepSize(int Line) {return Shuttle(Line)?1./ShuttleSpans:UE_TWO_PI/Spans;}
-    inline FVector2D Track(int Line,double Param) {
-        if(Shuttle(Line)) return FMath::Lerp(Dock(Line,0),Dock(Line,1),FMath::Clamp(Param,0.,1.));
-        return Position(Param)+(Line==East?EastOffset():FVector2D::ZeroVector);
-    }
     struct FPhase {int Stop; double Angle,Speed,Seconds; bool Docked; int Direction=1;};
     struct FTimetable {
         double Angles[Stops+1],Arrival[Stops+1]={};
@@ -81,6 +78,23 @@ namespace ETRing
         }
     };
     inline const FTimetable& Schedule() {static const FTimetable T;return T;}
+    constexpr double MaxDeviation=19000.;
+    inline FVector2D Track(int Line,double Param,int32 ShapeSeed=0) {
+        if(Shuttle(Line)) return FMath::Lerp(Dock(Line,0),Dock(Line,1),FMath::Clamp(Param,0.,1.));
+        const auto Origin=Center+(Line==East?EastOffset():FVector2D::ZeroVector);
+        if(!ShapeSeed) return Origin+Radial(Param)*Radius;
+        const auto& T=Schedule();
+        const double Offset=Param-T.Angles[0];
+        const double A=T.Angles[0]+Offset-UE_TWO_PI*FMath::FloorToDouble(Offset/UE_TWO_PI);
+        int Leg=0;while(Leg+1<Stops&&A>T.Angles[Leg+1])++Leg;
+        const double Along=(A-T.Angles[Leg])/(T.Angles[Leg+1]-T.Angles[Leg]);
+        const double U=FMath::Clamp((Along-.035)/.93,0.,1.);
+        const uint32 H=ETMath::Mix(uint32(ShapeSeed)^uint32(1+Leg+Line*Stops)*0x9e3779b9u);
+        const double Bend=(.49+.29*((H>>8)&255)/255.)*(H&1?1.:-1.);
+        const double Sway=.22*FMath::Sin(UE_TWO_PI*U+double(H>>16)/65535.*UE_TWO_PI);
+        const double Ease=FMath::Square(FMath::Sin(UE_PI*U));
+        return Origin+Radial(Param)*(Radius+MaxDeviation*Ease*(Bend+Sway));
+    }
     inline double ShuttleLength() {return Dock(NorthLink,1).X-Dock(NorthLink,0).X;}
     inline double ShuttleLeg() {return Dwell+Ramp+ShuttleLength()/Cruise;}
     inline double Period(int Line) {return Shuttle(Line)?2.*ShuttleLeg():Schedule().Arrival[Stops];}

@@ -1,5 +1,6 @@
 #include "ETGeology.h"
 #include "ETGame.h"
+#include "ETGroundFinish.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 
@@ -99,11 +100,45 @@ void UETGeology::Rebuild(AETRegion& R,FIntVector Key)
         Mesh->SetCastShadow(true); Mesh->bAffectDistanceFieldLighting=false;
         Mesh->RegisterComponent(); R.RockMeshes.Add(Key,Mesh);
     }
-    const TCHAR* Names[]={TEXT("Ground"),TEXT("FaultShale"),TEXT("FaultIron"),TEXT("FaultGold")};
+    const TCHAR* Names[]={TEXT("DryGround"),TEXT("FaultShale"),TEXT("FaultIron"),TEXT("FaultGold")};
+    TMap<FIntVector,FVector> RockNormals;
+    TMap<FIntPoint,ETNature::FGroundFinish> Soil;
+    const bool Rounded=!Field.Voids.IsEmpty()&&Field.BoxCenters.IsEmpty()&&Field.Channels.IsEmpty()&&Field.Fallen.IsEmpty();
     for(int32 I=0;I<4;++I) {
-        const auto& S=Sections[I];
+        auto& S=Sections[I];
         if(S.Indices.IsEmpty()) {if(Mesh->GetProcMeshSection(I)) Mesh->ClearMeshSection(I); continue;}
-        Mesh->CreateMeshSection_LinearColor(I,S.Vertices,S.Indices,S.Normals,S.UV,{}, {},true);
+        TArray<FLinearColor> Colors;
+        if(I==0){
+            Colors.Reserve(S.Vertices.Num());
+            for(int J=0;J<S.Vertices.Num();++J){
+                const FVector V=S.Vertices[J]+Origin;
+                const FIntPoint Point(FMath::RoundToInt32(S.Vertices[J].X*10.),FMath::RoundToInt32(S.Vertices[J].Y*10.));
+                const auto* Paint=Soil.Find(Point);if(!Paint)Paint=&Soil.Add(Point,ETNature::GroundFinish(*World,V.X,V.Y));
+                Colors.Add(Paint->Color);S.UV[J]=Paint->UV;
+            }
+        } else if(Rounded){
+            // Shade curved rock from its actual density field. Square walls and irrigation retain planar faces.
+            for(int J=0;J<S.Vertices.Num();++J){
+                const FVector V=S.Vertices[J]+Origin;
+                const FIntVector Point(FMath::RoundToInt32(S.Vertices[J].X*10.),FMath::RoundToInt32(S.Vertices[J].Y*10.),FMath::RoundToInt32(S.Vertices[J].Z*10.));
+                const auto* Normal=RockNormals.Find(Point);
+                if(!Normal){
+                    const double GX=S.Vertices[J].X/Step,GY=S.Vertices[J].Y/Step;
+                    const int X=FMath::Clamp(FMath::FloorToInt32(GX),0,Cells-1),Y=FMath::Clamp(FMath::FloorToInt32(GY),0,Cells-1);
+                    const double U=GX-X,VY=GY-Y;
+                    const double A=Heights[Y*Row+X],B=Heights[Y*Row+X+1],C=Heights[(Y+1)*Row+X],D=Heights[(Y+1)*Row+X+1];
+                    const double H=FMath::Lerp(FMath::Lerp(A,B,U),FMath::Lerp(C,D,U),VY);
+                    const double DX=FMath::Lerp(B-A,D-C,VY)/Step,DY=FMath::Lerp(C-A,D-B,U)/Step;
+                    const FVector Local(V.X,V.Y,V.Z-H);
+                    auto Fall=[&](FVector Offset){return Field.AirDistance(Local-Offset,H)-Field.AirDistance(Local+Offset,H);};
+                    const double DZ=Fall(FVector(0,0,12));
+                    const FVector Gradient(Fall(FVector(12,0,0))-DX*DZ,Fall(FVector(0,12,0))-DY*DZ,DZ);
+                    Normal=&RockNormals.Add(Point,Gradient.GetSafeNormal());
+                }
+                if(FVector::DotProduct(*Normal,S.Normals[J])>.25)S.Normals[J]=(*Normal*.82+S.Normals[J]*.18).GetSafeNormal();
+            }
+        }
+        Mesh->CreateMeshSection_LinearColor(I,S.Vertices,S.Indices,S.Normals,S.UV,Colors,{},true);
         Mesh->SetMaterial(I,World->Material(Names[I]));
     }
 }

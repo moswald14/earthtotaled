@@ -28,6 +28,8 @@ public:
     double& Clock() const;
     FVector2D TravelDirection() const;
     int Service=ETRing::West;
+    int32 RouteSeed=0;
+    TArray<FVector2D> AtlasPath;
     void PositionCar(double Clock,float Delta=0);
     void MatchViewDistance(int Metres);
     void Capture(AETCharacter& P);

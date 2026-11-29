@@ -100,7 +100,12 @@ void AETRingLine::TestRide(AETCharacter& P)
     if(Stage==3) {
         if(!Riding(P)) {Finish(false,FString::Printf(TEXT("Lost deck at %.1f km/h, clock %.2f, offset %s"),Phase.Speed*.036,Zone->State->RingClock,*Deck->GetComponentTransform().InverseTransformPosition(P.GetActorLocation()).ToString()));return;}
         const auto Local=Deck->GetComponentTransform().InverseTransformPosition(P.GetActorLocation());
-        Drift=FMath::Max(Drift,FVector::Dist2D(Seat,Local));
+        const double CurrentDrift=FVector::Dist2D(Seat,Local);
+        if(CurrentDrift>200.&&FMath::FloorToInt(CurrentDrift/150.)>FMath::FloorToInt(Drift/150.))
+            Log(FString::Printf(TEXT("Passenger offset %.0f cm at %.2f s, dt %.3f, seat %s, local %s, walking velocity %s, deck pitch %.2f"),
+                CurrentDrift,Zone->State->RingClock,Zone->GetWorld()->GetDeltaSeconds(),*Seat.ToString(),*Local.ToString(),
+                *P.GetVelocity().ToString(),Deck->GetComponentRotation().Pitch));
+        Drift=FMath::Max(Drift,CurrentDrift);
         Peak=FMath::Max(Peak,Phase.Speed);
         if(Phase.Speed>ETRing::Cruise*.99&&!Saved) {
             // Keep the real checkpoint before the rest of the lap produces later autosaves.
@@ -143,8 +148,10 @@ void AETRingLine::TestRide(AETCharacter& P)
         JumpedAtSpeed|=P.GetCharacterMovement()->IsFalling();
         if(Now-StageStart>.2) P.JumpRelease();
         if(JumpedAtSpeed&&Riding(P)&&Now-StageStart>1.4) {
-            Seat=Deck->GetComponentTransform().InverseTransformPosition(P.GetActorLocation());
-            Log(TEXT("Jumped at cruise speed and landed back on the moving deck"));Next(3);
+            const auto Landing=Deck->GetComponentTransform().InverseTransformPosition(P.GetActorLocation());
+            const double JumpDrift=FVector::Dist2D(Seat,Landing);
+            Drift=FMath::Max(Drift,JumpDrift);
+            Log(FString::Printf(TEXT("Jumped at cruise speed and landed back on the moving deck, %.1f cm from takeoff"),JumpDrift));Next(3);
         }
     }
 }

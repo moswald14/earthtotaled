@@ -14,26 +14,59 @@ function png(name,data,size) {
     fs.writeFileSync(out+'T_Relief'+name+'.png',Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',zlib.deflateSync(data,{level:3})),chunk('IEND',Buffer.alloc(0))]));
 }
 let seed=517231;
-function lattice(n,rows=n) {
-    const grid=new Float32Array(n*rows); for(let i=0;i<grid.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;grid[i]=seed/4294967296;}
+function hash(v) {v=Math.imul(v^(v>>>16),0x7feb352d);v=Math.imul(v^(v>>>15),0x846ca68b);return (v^(v>>>16))>>>0;}
+function lattice(n,rows=n,scatter=false) {
+    const grid=new Float32Array(n*rows); for(let i=0;i<grid.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;grid[i]=(scatter?hash(seed):seed)/4294967296;}
     return (u,v)=>{u*=n;v*=rows;const x=Math.floor(u),y=Math.floor(v), mask=n-1, iy=(y&(rows-1))*n, jy=((y+1)&(rows-1))*n;
         let a=u-x,b=v-y;a=a*a*(3-2*a);b=b*b*(3-2*b);
         const left=grid[iy+(x&mask)]*(1-a)+grid[iy+((x+1)&mask)]*a;
         return left*(1-b)+(grid[jy+(x&mask)]*(1-a)+grid[jy+((x+1)&mask)]*a)*b;};
 }
 const clamp=x=>Math.max(0,Math.min(1,x));
-const palettes={Ground:[[44,39,30],[134,119,87]],Bark:[[31,28,25],[130,104,78]],Concrete:[[73,72,68],[176,174,159]],FaultShale:[[34,38,42],[116,121,123]],FaultIron:[[44,39,35],[174,102,55]],FaultGold:[[42,44,44],[218,174,62]]};
+// A four-metre patch of duff: curved needles, chipped leaf fragments and stones.
+// Paint across the edges of the tile so no fragments terminate at the UV seam.
+function duff(size){
+    const pigment=new Int8Array(size*size),relief=new Uint8Array(size*size),mask=size-1;
+    let cursor=73811;
+    const random=()=>hash(++cursor)/4294967296;
+    const clumps=Array.from({length:67},()=>[random()*size,random()*size,65+random()*171]);
+    for(let i=0;i<17600;i++){
+        const kind=random(),needle=kind<.59,pebble=kind>.85,group=clumps[Math.floor(random()*clumps.length)];
+        const dist=Math.sqrt(random())*group[2],bearing=random()*tau;
+        const x=random()<.8?group[0]+dist*Math.cos(bearing):size*random();
+        const y=group[1]+dist*Math.sin(bearing)+(i%4===0?size*random():0);
+        const len=needle?5+random()*19:pebble?2+random()**2*24:4+random()*16;
+        const width=needle?.65+random()*1.4:len*(pebble?.44+random()*.48:.18+random()*.26);
+        const turn=tau*random(),cs=Math.cos(turn),sn=Math.sin(turn);
+        const arc=(random()-.5)*(needle?.36:.20)*len,shift=random()*5;
+        const gain=needle?7+random()*17:pebble?6+random()*30:13+random()*22;
+        const reach=Math.ceil(len+width+Math.abs(arc));
+        for(let yy=Math.floor(y)-reach;yy<=Math.ceil(y)+reach;yy++)for(let xx=Math.floor(x)-reach;xx<=Math.ceil(x)+reach;xx++){
+            const dx=xx-x,dy=yy-y,t=(dx*cs+dy*sn)/len;
+            if(Math.abs(t)>=1)continue;
+            const bend=arc*(1-t*t),across=(-dx*sn+dy*cs-bend)/width;
+            const edge=(1-t*t)*(pebble?1.:.78+.22*Math.sin(5*t+shift))-across*across;
+            if(edge<=0)continue;
+            const strength=Math.sqrt(edge),index=(yy&mask)*size+(xx&mask);
+            pigment[index]=Math.round(gain*strength)*(pebble?-1:1);
+            relief[index]=Math.round((pebble?64:needle?12:19)*strength);
+        }
+    }
+    return {pigment,relief};
+}
+const palettes={Ground:[[37,33,26],[119,104,80]],Bark:[[31,28,25],[130,104,78]],Concrete:[[73,72,68],[176,174,159]],FaultShale:[[34,38,42],[116,121,123]],FaultIron:[[44,39,35],[174,102,55]],FaultGold:[[42,44,44],[218,174,62]]};
 palettes.AlloyHull=[[32,40,45],[160,175,170]]; palettes.Carapace=[[22,27,22],[117,92,56]];
 palettes.Pallor=[[62,62,56],[173,172,140]]; palettes.RotCloth=[[28,36,35],[95,111,102]];
 palettes.Asphalt=[[22,25,27],[127,124,113]]; palettes.Steel=[[42,48,51],[151,162,161]];
 for(const [name,[dark,light]] of Object.entries(palettes)){
-    const noise=[4,16,64,256,1024].map(width=>lattice(width));
+    const earth=name==='Ground',noise=[4,16,64,256,1024].map(width=>lattice(width,width,earth));
     if(process.argv.length>2&&!process.argv.slice(2).includes(name)) continue;
     const fine=ultra.has(name),size=fine?4096:2048,height=new Float32Array(size*size);
-    const nextSeed=seed, detail=fine?lattice(2048):null;
+    const nextSeed=seed, detail=fine?lattice(2048,2048,earth):null;
     const striation=name==='Bark'?lattice(2048,256):name==='Steel'||name==='AlloyHull'?lattice(256,2048):null; seed=nextSeed;
     const stride=size*3+1, color=Buffer.alloc(stride*size), normal=Buffer.alloc(color.length), rough=Buffer.alloc(color.length);
     const mineral=name.startsWith('Fault'), gold=name==='FaultGold', iron=name==='FaultIron';
+    const litter=earth?duff(size):null;
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
         const u=x/size,v=y/size, a=noise[0](u,v),b=noise[1](u,v),c=noise[2](u,v),grain=noise[3](u,v),pore=noise[4](u,v);
         let h,t,r,tint=[0,0,0];
@@ -81,11 +114,12 @@ for(const [name,[dark,light]] of Object.entries(palettes)){
             const pit=clamp((.31-grain)*5),chip=clamp((pore-.79)*5);
             h=.27*b+.16*c+.09*grain-.22*pit+.12*chip;t=.48+.29*b+.12*pore-.33*pit-.14*(1-c);r=.64+.25*grain;
         }else{
-            const gravel=clamp((grain-.59)*5.7),moss=clamp((.58*a+.42*b-.45)*4);
-            const root=clamp((.055-Math.abs(Math.sin(tau*(u*9+v*4+1.5*a+.35*b))))*17)*clamp((c-.29)*3.8);
-            const leaf=clamp((noise[2](u+v,v*3)-.71)*6);
-            h=.28*b+.19*c+.21*gravel+.16*root+.10*leaf+.065*pore;
-            t=.12+.27*b+.15*c+.32*gravel+.19*root+.16*leaf;tint=[14*leaf-12*moss,11*moss-4*leaf,-13*moss-7*leaf];r=.71+.14*pore+.11*moss-.22*gravel;
+            const mark=litter.pigment[y*size+x],stone=Math.max(0,-mark),leaf=Math.max(0,mark);
+            const loam=.51*a+.31*b+.18*c,lichen=clamp((.63*b+.37*a-.48)*2.);
+            h=.13*b+.10*c+.08*grain+.07*pore+litter.relief[y*size+x]/255.;
+            t=.18+.24*loam+.17*c+.13*grain+.17*pore;
+            tint=[leaf*.88+stone*.56-lichen*6,leaf*.49+stone*.66+lichen*1.8,leaf*.19+stone*.79-lichen*4];
+            r=.83+.09*pore+.035*lichen-stone*.0012;
         }
         if(fine){
             const micro=detail(u,v)-.5;
@@ -97,7 +131,7 @@ for(const [name,[dark,light]] of Object.entries(palettes)){
     }
     const mask=size-1;
     for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-        const slope=4.7*size/2048;
+        const slope=(earth?1.8:4.7)*size/2048;
         const dx=(height[y*size+((x-1)&mask)]-height[y*size+((x+1)&mask)])*slope;
         const dy=(height[((y+1)&mask)*size+x]-height[((y-1)&mask)*size+x])*slope;
         const m=127.5/Math.hypot(dx,dy,1),i=y*stride+1+x*3; normal[i]=Math.round(127.5+dx*m);normal[i+1]=Math.round(127.5+dy*m);normal[i+2]=Math.round(127.5+m);

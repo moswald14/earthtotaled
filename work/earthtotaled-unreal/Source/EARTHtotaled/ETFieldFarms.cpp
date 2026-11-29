@@ -105,7 +105,7 @@ void AETWorld::StepFarms(float D){
             F.Moisture=FMath::Clamp(F.Moisture+D*(Fed?1.4f:-Demand[Crop]),0.f,100.f);
             const float WetTime=Fed||!Crop?D:FMath::Min(D,Starting/Demand[Crop]);
             if(Crop&&F.Growth<1){
-                const bool Mineral=ETField::Mineral(FVector2D(B.Anchor),State->Seed)||F.Fertility>=3;
+                const bool Mineral=ETField::Mineral(FVector2D(B.Anchor),State->Seed,State->NaturalWorld)||F.Fertility>=3;
                 const float Soil=1+.08f*F.Fertility+(Crop==2&&Mineral?.30f:0.f);
                 F.Growth=FMath::Min(1.f,F.Growth+WetTime*Soil/Maturity[Crop]);
             }

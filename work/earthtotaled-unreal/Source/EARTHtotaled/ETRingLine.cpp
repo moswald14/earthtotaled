@@ -46,10 +46,12 @@ AETRingLine::AETRingLine()
 
 void AETRingLine::Initialize(AETWorld* World,int Line)
 {
-    Zone=World; Service=Line;
+    Zone=World; Service=Line; RouteSeed=World->State->RailSeed();
     const bool Straight=ETRing::Shuttle(Service);
     const int Spans=ETRing::SpanCount(Service),Samples=Spans+(Straight?1:0);
     const double Step=ETRing::StepSize(Service);
+    AtlasPath.Reset();
+    if(!Straight) for(int I=0;I<=Spans;I+=2) AtlasPath.Add(ETRing::Track(Service,I*Step,RouteSeed));
     Sled->SetStaticMesh(RailMesh(TEXT("Sled")));
     Guide->SetStaticMesh(RailMesh(TEXT("Guide")));
     Piers->SetStaticMesh(RailMesh(TEXT("Pier")));
@@ -57,7 +59,7 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
     TArray<double> Ground;
     Ground.Reserve(Samples);
     for(int I=0;I<Samples;++I) {
-        const FVector2D P=ETRing::Track(Service,I*Step);
+        const FVector2D P=ETRing::Track(Service,I*Step,RouteSeed);
         Ground.Add(Zone->Height(P.X,P.Y));
     }
     if(Straight) {
@@ -152,7 +154,7 @@ FVector AETRingLine::RoutePoint(double Angle) const
     const int Base=FMath::FloorToInt32(Index);
     const int I=Straight?FMath::Min(Base,Spans):((Base%Spans)+Spans)%Spans;
     const int Next=Straight?FMath::Min(I+1,Spans):(I+1)%Spans;
-    return FVector(ETRing::Track(Service,Angle), FMath::Lerp(Heights[I],Heights[Next],Index-Base));
+    return FVector(ETRing::Track(Service,Angle,RouteSeed), FMath::Lerp(Heights[I],Heights[Next],Index-Base));
 }
 
 FTransform AETRingLine::Platform(int Stop) const
@@ -200,10 +202,10 @@ double& AETRingLine::Clock() const
 FVector2D AETRingLine::TravelDirection() const
 {
     if(ETRing::Shuttle(Service)) return FVector2D(Phase.Direction,0);
-    const auto R=ETRing::Radial(Phase.Angle);
-    return FVector2D(-R.Y,R.X);
+    const double Half=ETRing::StepSize(Service)*.5;
+    return (ETRing::Track(Service,Phase.Angle+Half,RouteSeed)-ETRing::Track(Service,Phase.Angle-Half,RouteSeed)).GetSafeNormal();
 }
-bool AETRingLine::Riding(const AETCharacter& P) const {return P.GetMovementBaseObject()==Deck;}
+bool AETRingLine::Riding(const AETCharacter& P) const {return P.GetMovementBaseObject()==Deck&&P.GetCharacterMovement()->IsMovingOnGround();}
 AETRingLine* AETRingLine::PassengerLine(const AETCharacter& P)
 {
     auto* Line=Cast<AETRingLine>(APawn::GetMovementBaseActor(&P));

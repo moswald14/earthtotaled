@@ -1,5 +1,5 @@
-#include "ETCombat.h"
 #include "ETHighwayContactTrial.h"
+#include "ETCombat.h"
 #include "ETGame.h"
 #include "ETAgentMovement.h"
 #include "ETDayCycle.h"

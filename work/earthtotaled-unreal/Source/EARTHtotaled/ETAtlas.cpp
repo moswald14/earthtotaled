@@ -143,11 +143,6 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
     };
     for(const auto& Road:Roads) DrawRoad(Road);
     if(W.RingTrain) {
-        static const TArray<FVector2D> Circle=[]{
-            TArray<FVector2D> Path;
-            for(int I=0;I<=512;++I) Path.Add(ETRing::Position(I*UE_TWO_PI/512.));
-            return Path;
-        }();
         const FLinearColor Lines[]={{.27,.91,.80},{.58,.74,1.},{1.,.69,.26},{1.,.48,.31}};
         const FBox2D Inset(Screen.Min+FVector2D(10*U),Screen.Max-FVector2D(10*U));
         for(const auto* ServiceActor:W.RailLines) {
@@ -162,10 +157,10 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
                     for(int Dash=0;Dash<8;Dash+=2) Stroke(FMath::Lerp(A,B,Dash/8.),FMath::Lerp(A,B,(Dash+1)/8.),Rail,1.4f);
                 }
             } else {
-                const auto Shift=Service==ETRing::West?FVector2D::ZeroVector:ETRing::EastOffset();
-                for(int I=1;I<Circle.Num();++I) Stroke(Circle[I-1]+Shift,Circle[I]+Shift,Rail,Small?1.5f:2.f);
+                const auto& Path=ServiceActor->AtlasPath;
+                for(int I=1;I<Path.Num();++I) Stroke(Path[I-1],Path[I],Rail,Small?1.5f:2.f);
             }
-            const auto Train=Chart.Plot(ETRing::Track(Service,ServiceActor->Phase.Angle));
+            const auto Train=Chart.Plot(FVector2D(ServiceActor->RoutePoint(ServiceActor->Phase.Angle)));
             if(Inset.IsInsideOrOn(Train)) Arrow(*this,Train,ServiceActor->TravelDirection(),8*U,Rail);
             for(int I=0;I<ETRing::StopCount(Service);++I) {
                 const int District=ETRing::CityAt(Service,I);

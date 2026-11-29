@@ -107,6 +107,12 @@ double AETWorld::Landscape(double X,double Y) const
             Blend=FMath::Min(Blend,FMath::SmoothStep(600.,5800.,FMath::Sqrt(DX*DX+DY*DY)));
         }
     }
-    return Old+CityEdge*Blend*(ETMath::Relief(X,Y,Seed)-DryDepth(X,Y));
+    double Relief;
+    if(State->NaturalWorld) {
+        const double Fold=ETMath::Noise(X/19700.,Y/21300.,Seed+811u)*2600.;
+        const double Spur=ETMath::Noise((X-Fold)/3870.,(Y+Fold)/5720.,Seed+839u);
+        Relief=ETMath::Relief(X+Fold,Y-Fold*.73,Seed)+155.*Spur;
+    } else Relief=ETMath::Relief(X,Y,Seed);
+    return Old+CityEdge*Blend*(Relief-DryDepth(X,Y));
 }
 

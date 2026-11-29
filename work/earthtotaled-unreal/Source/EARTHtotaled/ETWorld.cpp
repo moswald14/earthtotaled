@@ -83,7 +83,11 @@ void AETWorld::LoadDesign()
     if(Review&&JourneyEnding.IsEmpty()&&!MineResume&&!FrontierQA) SaveSlot=TEXT("EARTHtotaled-QA-Preview");
     if((!Review||JourneyResume||MineResume)&&UGameplayStatics::DoesSaveGameExist(SaveSlot,0)) State=Cast<UETSave>(UGameplayStatics::LoadGameFromSlot(SaveSlot,0));
     HadSave=State&&State->Schema==1;
-    if(!HadSave) {State=Cast<UETSave>(UGameplayStatics::CreateSaveGameObject(UETSave::StaticClass())); State->BuildStock=0; if(!Review&&!FrontierQA&&!BorerRecoveryQA) State->ArrivalStage=0;}
+    if(!HadSave) {
+        State=Cast<UETSave>(UGameplayStatics::CreateSaveGameObject(UETSave::StaticClass()));
+        State->SeedNewWorld(Review||FrontierQA||BorerRecoveryQA); State->BuildStock=0;
+        if(!Review&&!FrontierQA&&!BorerRecoveryQA) State->ArrivalStage=0;
+    }
     State->MigrateRanks(); DrySeasonMigration();
     if(!State->HasRingDisplay) {
         if(State->RenderScale==100) State->RenderScale=125;
@@ -563,35 +567,27 @@ bool AETRegion::AdvanceGenerate()
         H->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/EARTHtotaled/Art/")+Asset+TEXT(".")+Asset)));
         W->DressMesh(H,Mat); H->SetCollisionEnabled(ECollisionEnabled::NoCollision); H->SetCullDistances(20000,W->State->ViewDistance*100); H->SetCastShadow(Asset!=TEXT("SM_Grass")); H->RegisterComponent(); Instances.Add(H); return H;
     };
-    auto Rocks=Instance(TEXT("SM_Rock"),TEXT("Concrete")); auto Grass=Instance(TEXT("SM_BladePatch"),TEXT("GreenBlade")); auto Weeds=Instance(TEXT("SM_RoadWeed"),TEXT("GreenBlade"));
+    auto Rocks=Instance(TEXT("SM_Rock"),TEXT("FaultShale")); auto Grass=Instance(TEXT("SM_BladePatch"),TEXT("GreenBlade")); auto Weeds=Instance(TEXT("SM_RoadWeed"),TEXT("GreenBlade"));
     for(auto* Cover:{Grass,Weeds}) {Cover->ComponentTags.Add(TEXT("ET_DetailNear"));Cover->SetCastShadow(false);Cover->SetCullDistances(8500,12500);} auto Trees=Instance(TEXT("SM_Tree"),TEXT("Bark")); auto Pines=Instance(TEXT("SM_Pine"),TEXT("Pine"));
     auto PinesB=Instance(TEXT("SM_PineB"),TEXT("Pine")); auto Birches=Instance(TEXT("SM_Birch"),TEXT("BirchBark"));
     auto Trunks=Instance(TEXT("SM_Trunk"),TEXT("Bark")); Trunks->SetCollisionProfileName(TEXT("BlockAll")); Trunks->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); Trunks->SetCastShadow(false);
-    for(int32 I=0;I<1100;++I)
-    {
-        FVector P(R.FRandRange(0,32000),R.FRandRange(0,32000),0); const FVector WP=Origin+P;
-        if(W->InCity(WP)) continue;
-        bool Pad=false; for(int32 J=0;J<2;++J) if(FVector::Dist2D(WP,W->HouseAnchor(C,J))<2400) Pad=true; if(Pad) continue;
-        P.Z=W->Height(WP.X,WP.Y)-3;
-        float S=R.FRandRange(.75,1.55); auto H=I<300?(I%9==0?Trees:I%5==0?Birches:I%2==0?PinesB:Pines):I<420?Rocks:Grass;
-        FTransform T(FRotator(0,R.FRandRange(0,360),0),P,FVector(S,S,S));
-        if((I>=420&&ETWake::Paved(W->State->Wake,FVector2D(WP)))||(I<420&&ETWake::Reserved(W->State->Wake,FVector2D(WP)))||OnHighway(FVector2D(WP),I<420?155.:25.)||InHighwayGrounds(FVector2D(WP))) continue;
-        if(I<300&&W->State->Consumed.Contains(W->TreeId(WP))) continue;
-        H->AddInstance(T);
-        if(I<300) Trunks->AddInstance(T);
-    }
-    FRandomStream Meadow(W->SeedFor(C,8467));
-    for(int I=0;I<44;++I) {
-        const FVector2D Root(Meadow.FRandRange(1400,30600),Meadow.FRandRange(1400,30600));
-        const FVector Mid=Origin+FVector(Root,0);
-        if(W->InCity(Mid)||InHighwayGrounds(FVector2D(Mid))||FVector::Dist2D(Mid,W->HouseAnchor(C,0))<2250||FVector::Dist2D(Mid,W->HouseAnchor(C,1))<2250) continue;
-        for(int J=0;J<34;++J) {
-            FVector P(Root+FVector2D(Meadow.FRandRange(-1120,1120),Meadow.FRandRange(-1120,1120)),0);const auto WP=Origin+P;
-            if(ETWake::Paved(W->State->Wake,FVector2D(WP))||OnHighway(FVector2D(WP),15)||W->Geology->SurfaceOpening(WP.X,WP.Y)<25) continue;
-            P.Z=W->SurfaceHeight(WP.X,WP.Y)-2;const float S=Meadow.FRandRange(.75,1.60);
-            (J%8==0?Weeds:Grass)->AddInstance(FTransform(FRotator(0,Meadow.FRandRange(0,360),0),P,FVector(S)));
+    PrepareClearings();
+    if(!W->State->NaturalWorld) {
+        // The old encounter stream also consumed grass scales and headings.
+        for(int I=0;I<1100;++I) {
+            FVector P(R.FRandRange(0,32000),R.FRandRange(0,32000),0);const FVector WP=Origin+P;
+            if(W->InCity(WP)||FVector::Dist2D(WP,W->HouseAnchor(C,0))<2400||FVector::Dist2D(WP,W->HouseAnchor(C,1))<2400)continue;
+            const float Size=R.FRandRange(.75,1.55),Yaw=R.FRandRange(0,360);
+            if(I>=420||ETWake::Reserved(W->State->Wake,FVector2D(WP))||OnHighway(FVector2D(WP),155.)||InHighwayGrounds(FVector2D(WP)))continue;
+            if(I<300&&W->State->Consumed.Contains(W->TreeId(WP)))continue;
+            P.Z=W->Height(WP.X,WP.Y)-3;
+            const FTransform T(FRotator(0,Yaw,0),P,FVector(Size));
+            auto* Mesh=I>=300?Rocks:I%9==0?Trees:I%5==0?Birches:I%2==0?PinesB:Pines;
+            Mesh->AddInstance(T);if(I<300)Trunks->AddInstance(T);
         }
     }
+    UHierarchicalInstancedStaticMeshComponent* Canopy[]={Trees,Pines,PinesB,Birches};
+    ScatterWoodland(Canopy,Trunks,Rocks,Grass,Weeds);
     } else if(Stage==2) {
     for(int32 I=0;I<2;++I)
     {
@@ -634,7 +630,16 @@ bool AETRegion::AdvanceGenerate()
             Residents.Add(W->Static(TEXT("SM_Block"),TEXT("Asphalt"),P+FVector(3200,1500,7),FVector(8,64,.08)));
             const uint32 BlockSeed=W->SeedFor({X+int32(City.X/6400),Y+int32(City.Y/6400)},73);
             if(BlockSeed%4==0) Residents.Add(W->Static(TEXT("SM_Wreck"),TEXT("Rust"),P+FVector(700+BlockSeed%420,-1340,0),FVector::OneVector,FRotator(0,int(BlockSeed%17)-8,0)));
-            for(int32 J=0;J<4;++J) Residents.Add(W->Static(TEXT("SM_Rock"),TEXT("Concrete"),P+FVector(-700+J*500,-900,0),FVector(.6f+J*.2f)));
+            if(W->State->NaturalWorld) {
+                FRandomStream Rubble(BlockSeed);
+                const float Shoulder=Rubble.FRandRange(-650,720);
+                const int Pieces=Rubble.RandRange(0,4);
+                for(int J=0;J<Pieces;++J) {
+                    const FVector At=P+FVector(Shoulder+Rubble.FRandRange(-290,290),Rubble.FRandRange(-1040,-820),-5);
+                    const float Size=Rubble.FRandRange(.38,.88);
+                    Residents.Add(W->Static(TEXT("SM_Rock"),TEXT("Concrete"),At,FVector(Size,Size*.78,Size*.63),FRotator(0,Rubble.FRandRange(0,360),0)));
+                }
+            } else for(int32 J=0;J<4;++J) Residents.Add(W->Static(TEXT("SM_Rock"),TEXT("Concrete"),P+FVector(-700+J*500,-900,0),FVector(.6f+J*.2f)));
             // Outlying human refuges let a long expedition resupply without returning to origin.
             if(X==0&&Y==0) {
                 if(auto Human=W->Item(Prefix+TEXT("-refuge"),TEXT("human"),TEXT("Forest refuge keeper"),P+FVector(-1800,0,20),0,TEXT("Refuge Keeper"))) Residents.Add(Human);

@@ -5,6 +5,7 @@
 #include "ETSaveDisk.h"
 #include "ETWake.h"
 #include "ETUnderstory.h"
+#include "ETNatureTrial.h"
 #include "ETCombat.h"
 #include "ETWakeVehicle.h"
 #include "ETGame.h"
@@ -23,6 +24,7 @@
 void ETWake::Trial(AETWorld& W,AETCharacter& P) {
     static bool Ran=false;if(Ran||W.WakeLayout==INDEX_NONE||!P.Controller)return;
     FString Route;FParse::Value(FCommandLine::Get(),TEXT("ETWakeTest="),Route);
+    if(Route==TEXT("nature-newgames")){ETNature::CheckNewGames(W,P);return;}
     if(Route=="dry-habitat"){W.RunFieldChecks(P,false);return;}
     if(Route=="dry-season"||Route=="dry-resume"||Route=="dry-legacy"){
         Ran=true;W.RunFieldChecks(P,Route=="dry-resume");return;
@@ -142,6 +144,9 @@ void ETWake::Trial(AETWorld& W,AETCharacter& P) {
     auto Check=[&](bool Ok,FString Label){Failures+=!Ok;Results+=(Ok?TEXT("PASS "):TEXT("FAIL "))+Label+TEXT("\n");FFileHelper::SaveStringToFile(Results,*Report);};
     auto Finish=[&](){Results+=FString::Printf(TEXT("TOTAL %d failures\n"),Failures);FFileHelper::SaveStringToFile(Results,*Report);FPlatformMisc::RequestExitWithStatus(false,Failures?2:0);};
     auto& S=W.State->Wake;
+    if(Route==TEXT("nature")||Route==TEXT("nature-resume")||Route==TEXT("nature-legacy")){
+        ETNature::CheckWorld(W,Route==TEXT("nature-resume"),Route==TEXT("nature-legacy"),Check);Finish();return;
+    }
     if(Route=="deer"||Route=="deer-legacy"){
         if(Route=="deer-legacy")Check(W.HadSave,TEXT("Opened the existing survivor before streaming wildlife"));
         ETFlora::DeerTrial(W,P,Check);Finish();return;
@@ -269,8 +274,11 @@ void ETWake::Trial(AETWorld& W,AETCharacter& P) {
         const float Target=FMath::RadiansToDegrees(FMath::Atan2(To.Y,To.X));
         P.Right(FMath::Clamp(FMath::FindDeltaAngleDegrees(S.Aircraft.Heading,Target)/12.f,-1.f,1.f));
         Aircraft->Drive(P,.025f);}
-    P.Right(0);P.Forward(-1);P.CrouchLoot();for(int N=0;N<450;++N)Aircraft->Drive(P,.025f);
-    P.ReleaseLoot();P.Interact();Check(S.Chapter==Vault&&S.Airfields==3&&S.Seat==Foot,FString::Printf(TEXT("Flew across the map, landed, braked and exited at Crown / %.0f %.0f"),S.Aircraft.Position.X,S.Aircraft.Position.Y));
+    P.Right(0);P.Forward(-1);P.CrouchLoot();
+    // World seeds change the elevation difference between the two graded runways.
+    int Descent=0;
+    while(Descent<1500&&(S.Aircraft.Flying||FMath::Abs(S.Aircraft.Speed)>1.f)){Aircraft->Drive(P,.025f);++Descent;}
+    P.ReleaseLoot();P.Interact();Check(S.Chapter==Vault&&S.Airfields==3&&S.Seat==Foot,FString::Printf(TEXT("Flew across the map, landed, braked and exited at Crown / %.0f %.0f / %.2fs descent, %.1f m above strip"),S.Aircraft.Position.X,S.Aircraft.Position.Y,Descent*.025,(S.Aircraft.Position.Z-StripZ(W,1)-79.)/100.));
     if(S.Chapter!=Vault){Finish();return;}
     Use("vault");for(int N=0;N<4;++N)P.Action(TEXT("wake-next"));RoundTrip(TEXT("Shaking vault / both offers"));Check(ETSaveDisk::Write(W.State,W.SlotName(7)),TEXT("Both offers persist at the vault before committing"));
     W.State->Inventory.FindOrAdd(TEXT("food"))=3;W.State->Meds=4;

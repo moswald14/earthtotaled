@@ -112,10 +112,12 @@ void AETWorld::RunHomesteadChecks(AETCharacter* P,TFunctionRef<void(bool,const F
         FETBuild B; B.Anchor=Anchor; B.Piece=Piece; B.Facing=Facing; const FGuid Key=FGuid::NewGuid();
         S->Builds.Add(Key,B); SpawnBuild(Key,B); return Key;
     };
-    const FVector Foundation(Pad.X,Pad.Y,4);
+    // Use the actual bearing edges of both walls on this world's slope.
+    const double BearingZ=FMath::Min(SurfaceHeight(Pad.X-200,Pad.Y),SurfaceHeight(Pad.X+200,Pad.Y));
+    const FVector Foundation(Pad.X,Pad.Y,BearingZ+4);
     const auto Wall=Build(Foundation,0,0),Bridge=Build(Foundation+FVector(0,0,280),1,0);
     const auto FarFoot=Build(Foundation,0,2),Rig=Build(Foundation+FVector(0,0,297),Site::Turret,0);
-    const auto Neighbor=Build(Foundation+FVector(1200,0,0),1,0);
+    const auto Neighbor=Build(FVector(Pad.X+1200,Pad.Y,SurfaceHeight(Pad.X+1200,Pad.Y)+4),1,0);
     // The walls support opposite sides of the deck. Removing one leaves the other bearing edge.
     HitBuild(LiveBuilds.FindRef(FarFoot).Get(),10000);
     Check(S->Builds.Contains(Wall)&&S->Builds.Contains(Bridge)&&S->Builds.Contains(Rig),TEXT("A surviving full edge holds the upper deck and turret after an alternate support is removed"));

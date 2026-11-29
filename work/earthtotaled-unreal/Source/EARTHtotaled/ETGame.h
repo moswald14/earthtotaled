@@ -134,6 +134,10 @@ public:
     UPROPERTY() int32 Schema=1;
     UPROPERTY() FETWakeSave Wake;
     UPROPERTY() int32 Seed=84371;
+    // Absent in older slots. Their harvest IDs, mine coordinates and rail geometry use the original layout.
+    UPROPERTY() bool NaturalWorld=false;
+    void SeedNewWorld(bool RepeatableTest=false,int32 PreviousSeed=0);
+    int32 RailSeed() const {return NaturalWorld?Seed:0;}
     UPROPERTY() FVector Position=FVector(0,-1500,110);
     UPROPERTY() FRotator View=FRotator(0,90,0);
     UPROPERTY() float Health=100;
@@ -351,6 +355,12 @@ public:
     bool DeerMeadow(int Group,FVector& Center) const;
     void AddDeerHerd(int Group);
     bool BearDen(FVector& Site) const;
+    void PrepareClearings();
+    bool InFloraClearing(FVector2D XY,double Margin=0.) const;
+    void ScatterWoodland(UHierarchicalInstancedStaticMeshComponent* const Canopy[],
+        UHierarchicalInstancedStaticMeshComponent* Trunks,UHierarchicalInstancedStaticMeshComponent* Rocks,
+        UHierarchicalInstancedStaticMeshComponent* Grass,UHierarchicalInstancedStaticMeshComponent* Weeds);
+    TArray<FSphere> FloraClearings;
     void AddBearDen();
     bool BuildTerrainSlice();
     void RefreshSurfaceCollision();

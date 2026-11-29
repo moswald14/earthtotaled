@@ -75,29 +75,37 @@ def machines():
 def vegetation():
     rng=Random(80172)
     m=Mesh()
+    tussocks=[(-58,-21,29,18),(-17,18,26,39),(34,13,33,24),(68,47,19,16),(-43,56,16,20)]
     for i in range(78):
-        a=rng.random()*tau; radius=rng.random()**.55*104
-        x,y=radius*cos(a),radius*sin(a); bend=rng.uniform(8,24); h=rng.uniform(14,51)
-        a+=rng.uniform(-1,1); dx,dy=cos(a),sin(a); width=rng.uniform(1,2.4)
+        ox,oy,rx,ry=rng.choice(tussocks); a=rng.random()*tau; radius=rng.random()**.6
+        x,y=ox+rx*radius*cos(a),oy+ry*radius*sin(a); bend=rng.uniform(8,33); h=rng.uniform(14,52)*(1.12-.30*radius)
+        a+=rng.uniform(-.9,.9); dx,dy=cos(a),sin(a); width=rng.uniform(.75,1.9); twist=rng.uniform(-.38,.38)
         m.paint('DryBlade' if i%6==0 else 'GreenBlade')
         def row(t):
-            cx=x+dx*bend*t*t; cy=y+dy*bend*t*t; z=t*h; w=width*(1-t*.78)
-            return [(cx-dy*w,cy+dx*w,z),(cx+dx*.8,cy+dy*.8,z+1),(cx+dy*w,cy-dx*w,z)]
-        low=row(0);mid=row(.54);tip=(x+dx*bend,y+dy*bend,h)
-        for j in (0,1):
-            m.face([low[j],low[j+1],mid[j+1],mid[j]]);m.face([mid[j],mid[j+1],tip])
+            angle=a+twist*t
+            cx=x+cos(angle)*bend*t*t;cy=y+sin(angle)*bend*t*t;z=h*(t-.21*t**3)
+            w=width*(1.-t**1.5);sx=-sin(angle)*w;sy=cos(angle)*w
+            return [(cx+sx,cy+sy,z),(cx+dx*w*.27,cy+dy*w*.27,z+w*.3),(cx-sx,cy-sy,z)]
+        rows=[row(t) for t in (0,.33,.66,.86)]
+        for low,high in zip(rows,rows[1:]):
+            for j in (0,1):m.face([low[j],low[j+1],high[j+1],high[j]])
+        for j in (0,1):m.face([rows[-1][j],rows[-1][j+1],row(1)[0]])
     m.save('SM_BladePatch')
     m=Mesh()
     for stem in range(5):
         x,y=rng.uniform(-33,33),rng.uniform(-33,33);h=rng.uniform(40,104)
-        limb(m,[(x,y,-2),(x+3,y+2,h*.5),(x+12,y+4,h)],[1.4,1,.4],'GreenBlade',5)
-        for i in range(8):
-            z=h*(.18+i*.072);a=i*2.40+stem;dx,dy=cos(a),sin(a);l=17-i*1.1
-            b=(x+5,y,z);tip=(x+5+dx*l,y+dy*l,z+8)
-            m.paint('GreenBlade').face([b,(x+5+dx*l*.55-dy*4,y+dy*l*.55+dx*4,z+1),tip,(x+5+dx*l*.55+dy*4,y+dy*l*.55-dx*4,z+2)])
-        for i in range(5):
-            a=i*tau/5;p=(x+12+8*cos(a),y+4+8*sin(a),h+3)
-            m.paint('DryBlade').beam((x+12,y+4,h-6),p,.6,5,.5);m.ellipsoid(p,(1.8,1.8,3),6,4)
+        turn=rng.uniform(0,tau);lean=rng.uniform(8,22)
+        def stalk(t):return (x+cos(turn+.32*t)*lean*t*t,y+sin(turn+.32*t)*lean*t*t,h*t-2)
+        limb(m,[stalk(t) for t in (0,.32,.64,.84,1)],[1.05,.84,.61,.42,.24],'GreenBlade',6)
+        for i in range(rng.randint(5,8)):
+            t=.13+i*.088;a=i*2.40+turn+rng.uniform(-.29,.29);dx,dy=cos(a),sin(a);l=(19-i)*rng.uniform(.74,1.20)
+            bx,by,bz=stalk(t);mid=(bx+dx*l*.52,by+dy*l*.52,bz+7);tip=(bx+dx*l,by+dy*l,bz+5)
+            left=(mid[0]-dy*2.3,mid[1]+dx*2.3,mid[2]-1);right=(mid[0]+dy*2.3,mid[1]-dx*2.3,mid[2]-1)
+            m.paint('GreenBlade').face([(bx,by,bz),left,mid]);m.face([mid,left,tip]);m.face([(bx,by,bz),mid,right]);m.face([right,mid,tip])
+        for i in range(rng.randint(7,11)):
+            a=turn+i*2.40+rng.uniform(-.28,.28);start=stalk(rng.uniform(.72,.98));reach=rng.uniform(3,10)
+            p=(start[0]+reach*cos(a),start[1]+reach*sin(a),start[2]+rng.uniform(4,10))
+            m.paint('DryBlade').beam(start,p,.40,5,.35);m.ellipsoid(p,(1.05,1.0,rng.uniform(2.2,3.5)),9,5)
     m.save('SM_RoadWeed')
 
 

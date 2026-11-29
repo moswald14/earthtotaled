@@ -39,7 +39,7 @@ ground=editor.load_asset(path) if editor.does_asset_exist(path) else editor.dupl
 if not ground: raise RuntimeError('Could not build the terrain material')
 base=unreal.MaterialProperty.MP_BASE_COLOR
 source=lib.get_material_property_input_node(ground,base)
-if source.get_class().get_name()!='MaterialExpressionLinearInterpolate':
+if source.get_class().get_name()!='MaterialExpressionLinearInterpolate' and source.get_editor_property('desc')!='EARTHtotaled landscape variation':
     vertex=lib.create_material_expression(ground,unreal.MaterialExpressionVertexColor)
     clay=lib.create_material_expression(ground,unreal.MaterialExpressionTextureSample)
     clay.texture=editor.load_asset(art+'/T_CrackedSilt')

@@ -1,5 +1,6 @@
 #include "ETUnderstory.h"
 #include "ETWake.h"
+#include "ETNature.h"
 #include "ETDayCycle.h"
 #include "ETLandfall.h"
 #include "ETGame.h"
@@ -37,7 +38,7 @@ struct FUnderstory {
         const FVector Center=Origin+FVector(Span/2,Span/2,0);
         if(W->InCity(Center)||R.InHighwayGrounds(FVector2D(Center),600)) return;
         const FVector HouseA=W->HouseAnchor(R.Coord,0),HouseB=W->HouseAnchor(R.Coord,1);
-        TArray<FTransform> Cover[LayerCount];FRandomStream Dice(W->SeedFor(Key,2231)),Litter(W->SeedFor(Key,8309));
+        TArray<FTransform> Cover[LayerCount];const uint32 PlotSeed=W->SeedFor(Key,2231);
         Cover[Blades].Reserve(64);
         TArray<FBox> Foundations;
         for(const auto& It:W->LiveBuilds)if(const auto* Built=It.Value.Get())
@@ -45,17 +46,19 @@ struct FUnderstory {
                 const auto Extent=AETConstruction::Extents(Built->Design.Piece);
                 Foundations.Add(FBox(-Extent,Extent).TransformBy(AETConstruction::Shape(Built->Design)).ExpandBy(FVector(58,58,72)));
             }
-        for(int Y=0;Y<8;++Y) for(int X=0;X<8;++X) {
-            const FVector Local((X+Dice.FRandRange(.05f,.95f))*Span/8.,(Y+Dice.FRandRange(.05f,.95f))*Span/8.,0);
-            const FVector P=Origin+Local;const double Patch=FMath::PerlinNoise2D(FVector2D(P)*.00065);
-            if(Dice.FRand()>FMath::Clamp(.78+Patch*.48,.39,.98)||R.OnHighway(FVector2D(P),12)) continue;
+        for(int I=0;I<103;++I) {
+            FRandomStream Dice(ETMath::Mix(PlotSeed^uint32(I))),Litter(ETMath::Mix(PlotSeed^uint32(I+103)));
+            const FVector Local(Dice.FRand()*Span,Dice.FRand()*Span,0);
+            const FVector P=Origin+Local;const double Patch=ETNature::Cover(P.X,P.Y,W->State->Seed);
+            if(Dice.FRand()>.06+.87*FMath::SmoothStep(-.53,.46,Patch)||R.OnHighway(FVector2D(P),35)) continue;
+            if(R.InFloraClearing(FVector2D(P))||ETWake::Reserved(W->State->Wake,FVector2D(P))||W->DryDepth(P.X,P.Y)>105.) continue;
             if(ETWake::Paved(W->State->Wake,FVector2D(P))||FVector::Dist2D(P,HouseA)<1120||FVector::Dist2D(P,HouseB)<1120||W->Geology->SurfaceOpening(P.X,P.Y)<25) continue;
             const double Z=W->SurfaceHeight(P.X,P.Y);const float Scale=Dice.FRandRange(.66,1.5);
-            const FTransform T(FRotator(0,Dice.FRandRange(0,360),0),FVector(Local.X,Local.Y,Z-3),FVector(Scale));
+            const FTransform T(FRotator(Dice.FRandRange(-4,4),Dice.FRandRange(0,360),Dice.FRandRange(-4,4)),FVector(Local.X,Local.Y,Z-3),FVector(Scale*Dice.FRandRange(.83,1.21),Scale,Scale*Dice.FRandRange(.74,1.19)));
             const int LeafLayer=Dice.RandRange(0,19)==0?Weeds:Blades;
             if(Foundations.ContainsByPredicate([&](const FBox& B){return B.IsInside(FVector(P.X,P.Y,Z));}))continue;
             Cover[LeafLayer].Add(T);
-            const double Shade=FMath::PerlinNoise2D(FVector2D(P)*.0012+FVector2D(16,52));
+            const double Shade=ETMath::Noise(P.X/624.,P.Y/708.,uint32(W->State->Seed)+881u);
             if(Litter.FRand()>FMath::Clamp(.22+Shade*.21,.10,.32))continue;
             const double Pick=Litter.FRand()+Shade*.24;
             const int Kind=Pick<.14?Deadfall:Pick<.35?Cones:Pick<.66?Bracken:Caps;

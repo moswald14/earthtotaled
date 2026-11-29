@@ -32,7 +32,7 @@ void AETCharacter::FarmPanel(const FString& Note){
         static const TCHAR* const StageNames[]={TEXT("prepared soil"),TEXT("sprout"),TEXT("leafing"),TEXT("flowering"),TEXT("ripe")};
         Info=FString::Printf(TEXT("%s / %s / %d%% grown. Moisture %.0f%%. Soil %d/3. %s\n\nSeeds: %d Cinderbean, %d Saltroot, %d Mendleaf. Cinderbean matures quickly and improves soil. Saltroot gives three rations and likes mineral soil. Mendleaf supplies the clinic. Dry plants wait for water."),
             ETField::Crop(F.Crop),StageNames[ETField::Stage(F)],FMath::RoundToInt(F.Growth*100),F.Moisture,F.Fertility,
-            ETField::Mineral(FVector2D(B->Anchor),S.Seed)||F.Fertility>=3?TEXT("Mineral-rich."):TEXT("Ordinary soil."),
+            ETField::Mineral(FVector2D(B->Anchor),S.Seed,S.NaturalWorld)||F.Fertility>=3?TEXT("Mineral-rich."):TEXT("Ordinary soil."),
             S.FarmStores.FindRef(TEXT("Cinderbean")),S.FarmStores.FindRef(TEXT("Saltroot")),S.FarmStores.FindRef(TEXT("Mendleaf")));
     }
     if(B->Piece==Build::Bed&&F.Crop&&F.Moisture<=0)Info+=FString::Printf(TEXT("\nDormant. Water within %d minutes of play before the crop goes to seed."),FMath::CeilToInt((2*ETDay::Period-F.Time)/60.));

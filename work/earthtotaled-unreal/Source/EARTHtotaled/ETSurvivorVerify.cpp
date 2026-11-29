@@ -38,8 +38,8 @@ void AETWorld::RunSurvivorChecks(AETCharacter* P,TFunctionRef<void(bool,const FS
     }
     bool RailSupportProtected=false,OpenSpanMinable=false;
     for(int I=0;I<ETRing::Spans&&(!RailSupportProtected||!OpenSpanMinable);I+=2) {
-        const auto Pier=ETRing::Position(I*UE_TWO_PI/ETRing::Spans);
-        const auto Span=ETRing::Position((I+1)*UE_TWO_PI/ETRing::Spans);
+        const auto Pier=ETRing::Track(ETRing::West,I*UE_TWO_PI/ETRing::Spans,S.RailSeed());
+        const auto Span=ETRing::Track(ETRing::West,(I+1)*UE_TWO_PI/ETRing::Spans,S.RailSeed());
         const TCHAR* Reason=Geology->DigRestriction(FBox2D(Pier-FVector2D(120),Pier+FVector2D(120)));
         RailSupportProtected|=Reason&&FCString::Strstr(Reason,TEXT("Ringline"));
         OpenSpanMinable|=!Geology->DigRestriction(FBox2D(Span-FVector2D(400),Span+FVector2D(400)));

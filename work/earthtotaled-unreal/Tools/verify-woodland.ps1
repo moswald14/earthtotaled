@@ -9,7 +9,7 @@ $exe=Join-Path ([IO.Path]::GetFullPath($GameRoot)) 'EARTHtotaled/Binaries/Win64/
 $root=[IO.Path]::GetFullPath($QaRoot)
 function Invoke-WoodlandTrial([string]$route,[string]$profile,[string[]]$options) {
     [IO.Directory]::CreateDirectory((Join-Path $profile 'Saved')) | Out-Null
-    $argsList=@(('-ETWakeTest='+$route),'-unattended',('-UserDir="'+$profile+'"'))+$options
+    $argsList=@(('-ETWakeTest='+$route),'-ETTestWorldSeed=84371','-unattended',('-UserDir="'+$profile+'"'))+$options
     $process=Start-Process -FilePath $exe -ArgumentList $argsList -WindowStyle Hidden -PassThru
     if(!$process.WaitForExit(240000)){$process.Kill();throw "Timed out on $route"}
     $report=Join-Path $profile 'Saved/megawake-journey.txt'

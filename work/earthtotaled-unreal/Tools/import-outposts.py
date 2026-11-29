@@ -69,8 +69,8 @@ for name in models:
     mesh.get_editor_property('body_setup').set_editor_property('collision_trace_flag',unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     editor.save_loaded_asset(mesh)
 lib=unreal.MaterialEditingLibrary
+folder='/Game/EARTHtotaled/Materials'
 for name in surfaces:
-    folder='/Game/EARTHtotaled/Materials'
     path=folder+'/M_'+name
     material=editor.load_asset(path) if editor.does_asset_exist(path) else assets.create_asset('M_'+name,folder,unreal.Material,unreal.MaterialFactoryNew())
     lib.delete_all_material_expressions(material)
