@@ -35,6 +35,9 @@ namespace
     bool Location(FVector V) {return !V.ContainsNaN()&&V.GetAbsMax()<2.e9;}
     bool Sensible(const UETSave& S,int32 Guns)
     {
+        if(S.ArchiveName.Len()>36) return false;
+        for(TCHAR C:S.ArchiveName) if(C<TEXT(' ')||C==127) return false;
+        if(S.HasArchiveLocation&&!ETTitle::Valid({S.ArchiveLatitude,S.ArchiveLongitude})) return false;
         if(S.FieldPractice<0||S.FieldPractice>5)return false;
         if(S.LookSensitivity<25||S.LookSensitivity>200||S.SightSensitivity<25||S.SightSensitivity>150)return false;
         if(S.Furrows.Num()>4096||S.Run.Type<0||S.Run.Type>3||S.Run.Serial<0||S.Run.Serial>=MAX_int32||S.Run.Remaining.Num()>3||

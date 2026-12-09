@@ -1,6 +1,7 @@
 #include "ETWakeVehicle.h"
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETPlayerController.h"
 #include "ETField.h"
 #include "ETRingLine.h"
 #include "Components/BoxComponent.h"
@@ -101,10 +102,10 @@ void AETCharacter::SetupPlayerInputComponent(UInputComponent* I)
     Super::SetupPlayerInputComponent(I);
     I->BindAxis("Forward",this,&AETCharacter::Forward); I->BindAxis("Right",this,&AETCharacter::Right);
     I->BindAxis("Turn",this,&AETCharacter::Turn); I->BindAxis("Look",this,&AETCharacter::Look);
-    I->BindAction("Fire",IE_Pressed,this,&AETCharacter::FireStart); I->BindAction("Fire",IE_Released,this,&AETCharacter::FireStop);
+    I->BindAction("Fire",IE_Pressed,this,&AETCharacter::FireStart); I->BindAction("Fire",IE_Released,this,&AETCharacter::FireStop).bExecuteWhenPaused=true;
     I->BindAction("Aim",IE_Pressed,this,&AETCharacter::AimStart); I->BindAction("Aim",IE_Released,this,&AETCharacter::AimStop).bExecuteWhenPaused=true;
-    I->BindAction("Sprint",IE_Pressed,this,&AETCharacter::SprintStart); I->BindAction("Sprint",IE_Released,this,&AETCharacter::SprintStop);
-    I->BindAction("Jump",IE_Pressed,this,&AETCharacter::JumpPress); I->BindAction("Jump",IE_Released,this,&AETCharacter::JumpRelease);
+    I->BindAction("Sprint",IE_Pressed,this,&AETCharacter::SprintStart); I->BindAction("Sprint",IE_Released,this,&AETCharacter::SprintStop).bExecuteWhenPaused=true;
+    I->BindAction("Jump",IE_Pressed,this,&AETCharacter::JumpPress); I->BindAction("Jump",IE_Released,this,&AETCharacter::JumpRelease).bExecuteWhenPaused=true;
     I->BindAction("Interact",IE_Pressed,this,&AETCharacter::Interact); I->BindAction("Reload",IE_Pressed,this,&AETCharacter::TurnTool);
     I->BindAction("Build",IE_Pressed,this,&AETCharacter::ToggleBuild);
     I->BindKey(EKeys::C,IE_Pressed,this,&AETCharacter::CycleMaterial);
@@ -387,7 +388,8 @@ void AETCharacter::Weapon4(){MenuNumber(3);} void AETCharacter::Weapon5(){MenuNu
 void AETCharacter::SetMouseMode(bool Menu)
 {
     auto PC=Cast<APlayerController>(Controller); if(!PC) return;
-    PC->bShowMouseCursor=Menu; PC->bEnableClickEvents=Menu;
+    auto* Gamepad=Cast<AETPlayerController>(PC);
+    PC->bShowMouseCursor=Menu&&(!Gamepad||!Gamepad->IsUsingGamepad()); PC->bEnableClickEvents=Menu;
     // Ignore-input calls stack. Refreshing a contact must not accumulate locks.
     PC->ResetIgnoreLookInput(); PC->SetIgnoreLookInput(Menu);
     if(Menu) {FInputModeGameAndUI M; M.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); M.SetHideCursorDuringCapture(false); PC->SetInputMode(M);}
@@ -399,6 +401,7 @@ void AETCharacter::SetMouseMode(bool Menu)
         }
         if(FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocusToGameViewport();
     }
+    if(Gamepad)Gamepad->NotifyPanelChanged();
     if(InputAudit) UE_LOG(LogTemp,Display,TEXT("ET_CAPTURE panel=%s menu=%d ignored=%d cursor=%d"),*Panel,Menu,PC->IsLookInputIgnored(),PC->bShowMouseCursor);
     if(InputAudit) WriteInputAudit(FString::Printf(TEXT("ET_CAPTURE panel=%s menu=%d ignored=%d cursor=%d fullscreen=%d"),*Panel,Menu,PC->IsLookInputIgnored(),PC->bShowMouseCursor,UGameUserSettings::GetGameUserSettings()?int32(UGameUserSettings::GetGameUserSettings()->GetFullscreenMode()):-1));
 }
@@ -409,11 +412,15 @@ void AETCharacter::OpenPanel(const FString& Kind,const FString& Title,const FStr
     if(Changed){World->StopDialogue();ShowTranscript=false;}
     Panel=Kind; PanelTitle=Title; PanelBody=Body; Firing=Aiming=Sprinting=false; JumpRelease(); GetCharacterMovement()->StopMovementImmediately();
     if(IsValid(Preview)) Preview->SetActorHiddenInGame(true);
-    UGameplayStatics::SetGamePaused(this,true); SetMouseMode(true);
+    if(GetNetMode()==NM_Standalone)UGameplayStatics::SetGamePaused(this,true);
+    SetMouseMode(true);
     if(Changed&&Kind!=TEXT("wake"))SpeakPanel(false);
 }
 void AETCharacter::ClosePanel()
 {
+    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help"))
+        if(auto* PC=Cast<AETPlayerController>(Controller))if(PC->HandleMenuAction(TEXT("pad-back")))return;
+    if(IsTitleScreen()){TitleAction(TEXT("title-back"));return;}
     if(Panel==TEXT("arrival")) {FinishArrival();return;}
     if(Panel==TEXT("updates")) {UpdateAction(TEXT("later"));return;}
     if(Panel==TEXT("relics")) {Panel.Empty();Inventory();return;}
@@ -431,9 +438,12 @@ void AETCharacter::ClosePanel()
     else World->StopDialogue();
     if(Panel==TEXT("story")) World->State->IntroRead=true;
     Panel.Empty(); Firing=Aiming=Sprinting=false; FireGuard=.25f; CaptureRetry=.1f;
-    UGameplayStatics::SetGamePaused(this,false); SetMouseMode(false); World->Save();
+    if(GetNetMode()==NM_Standalone)UGameplayStatics::SetGamePaused(this,false);
+    SetMouseMode(false); World->Save();
 }
 void AETCharacter::Pause() {
+    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")){ClosePanel();return;}
+    if(IsTitleScreen()){TitleAction(TEXT("title-back"));return;}
     if(Panel==TEXT("console")) {CloseConsole(); return;}
     if(Panel.IsEmpty()) OpenPanel(TEXT("pause"),TEXT("EARTHtotaled / PAUSED"),TEXT(""));
     else if(Panel==TEXT("confirm-new")) Title();
@@ -569,6 +579,9 @@ void AETCharacter::ContactPanel(const FString& Name)
 }
 void AETCharacter::Action(const FString& Id)
 {
+    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")||Id==TEXT("pad-settings")||Id==TEXT("pad-guide"))
+        if(auto* PC=Cast<AETPlayerController>(Controller))if(PC->HandleMenuAction(Id))return;
+    if(TitleAction(Id))return;
     auto S=World->State;
     if(Panel==TEXT("title")&&!InstalledChoice.IsEmpty()) {
         if(Id==TEXT("installed-play")) {PlayInstalledGame();return;}

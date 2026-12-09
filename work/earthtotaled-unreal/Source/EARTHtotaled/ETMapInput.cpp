@@ -1,4 +1,5 @@
 #include "ETGame.h"
+#include "ETPlayerController.h"
 #include "ETRing.h"
 #include "ETRailDistricts.h"
 #include "Engine/GameViewportClient.h"
@@ -25,9 +26,20 @@ namespace
         virtual bool SupportsKeyboardFocus() const override {return true;}
         virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E) override {
             if(!Player.IsValid()) return FReply::Unhandled();
+            if(E.GetKey().IsGamepadKey()){
+                if(!E.IsRepeat())if(auto* PC=Cast<AETPlayerController>(Player->GetController()))PC->RouteMapGamepadKey(E.GetKey(),true);
+                return FReply::Handled();
+            }
             if(!E.IsRepeat()||(E.GetKey()==EKeys::Up||E.GetKey()==EKeys::Down||E.GetKey()==EKeys::Left||E.GetKey()==EKeys::Right))
                 Player->MapCommand(E.GetKey(),Viewport());
             return FReply::Handled();
+        }
+        virtual FReply OnKeyUp(const FGeometry&,const FKeyEvent& E) override {
+            if(Player.IsValid()&&E.GetKey().IsGamepadKey()){
+                if(auto* PC=Cast<AETPlayerController>(Player->GetController()))PC->RouteMapGamepadKey(E.GetKey(),false);
+                return FReply::Handled();
+            }
+            return FReply::Unhandled();
         }
         virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override {
             if(!Player.IsValid()) return FReply::Unhandled();
@@ -98,7 +110,8 @@ void AETCharacter::ToggleMap()
     auto Widget=SNew(SETMapInput).Player(this);
     MapInput=Widget; View->AddViewportWidgetContent(Widget,510);
     if(auto* PC=Cast<APlayerController>(Controller)) {
-        FInputModeUIOnly Input; Input.SetWidgetToFocus(Widget); Input.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        FInputModeGameAndUI Input; Input.SetWidgetToFocus(Widget); Input.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        Input.SetHideCursorDuringCapture(false);
         PC->SetInputMode(Input);
     }
 }

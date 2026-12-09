@@ -1,5 +1,6 @@
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETPlayerController.h"
 #include "ETAgentMovement.h"
 #include "ETLandfall.h"
 #include "ETRingLine.h"
@@ -436,7 +437,7 @@ void AETWorld::Tick(float Delta)
 bool AETWorld::Save()
 {
     auto P=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
-    if(!State||!P||P->Panel==TEXT("travel")||State->Health<=0||(Review&&JourneyEnding.IsEmpty())) return false;
+    if(!State||!P||P->IsTitleContext()||P->Panel==TEXT("travel")||State->Health<=0||(Review&&JourneyEnding.IsEmpty())) return false;
     State->Position=P->Climbing?P->ClimbStart:P->GetActorLocation(); State->View=P->GetControlRotation();
     if(auto* Line=AETRingLine::PassengerLine(*P)) Line->Capture(*P);
     else State->OnRing=false;
@@ -744,7 +745,7 @@ bool ETSpawn::FindClear(AETWorld& World,FVector Checkpoint,FVector& Result)
         return Try(Top.ImpactPoint+FVector(0,0,Half+8.));
     return false;
 }
-AETGameMode::AETGameMode() {DefaultPawnClass=AETCharacter::StaticClass(); HUDClass=AETHUD::StaticClass();}
+AETGameMode::AETGameMode() {DefaultPawnClass=AETCharacter::StaticClass(); HUDClass=AETHUD::StaticClass();PlayerControllerClass=AETPlayerController::StaticClass();}
 void AETGameMode::InitGame(const FString& MapName,const FString& Options,FString& Error)
 {
     Super::InitGame(MapName,Options,Error); World=GetWorld()->SpawnActor<AETWorld>(); World->LoadDesign();

@@ -23,6 +23,16 @@ if ($Mode -eq 'Content' -or !(Test-Path -LiteralPath (Join-Path $projectRoot 'Sa
     Write-Output "Importing art in Unreal. Details: $importLog"
     & $editorCmd $projectFile "-ExecutePythonScript=$pythonFile" -unattended -nosplash -stdout *> $importLog
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $readyMarker) -or (Get-Item -LiteralPath $readyMarker).LastWriteTime -lt $importStarted) {throw 'Unreal art import did not complete. See Saved/Logs.'}
+} else {
+    # Existing checkouts already have content-ready.txt. Refresh the title assets
+    # separately so an incremental build cannot silently ship the old menu art.
+    $titleScript=Join-Path $projectRoot 'Tools\import-title.py'
+    $titleLog=Join-Path $projectRoot 'Saved\title-import-output.log'
+    $titleReport=Join-Path $projectRoot 'Saved\title-import.json'
+    $titleStarted=Get-Date
+    Write-Output "Importing title artwork and available local soundtrack. Details: $titleLog"
+    & $editorCmd $projectFile "-ExecutePythonScript=$titleScript" -unattended -nosplash -stdout *> $titleLog
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $titleReport) -or (Get-Item -LiteralPath $titleReport).LastWriteTime -lt $titleStarted) {throw 'Title import did not complete. See Saved/title-import-output.log.'}
 }
 if ($Mode -eq 'Content') {Write-Output 'Content imported by Unreal Editor.'; return}
 if ($Mode -eq 'Play') {

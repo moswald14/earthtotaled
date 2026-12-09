@@ -70,7 +70,7 @@ void AETWorld::RememberSlot(int32 N)
 void AETCharacter::TravelSlot(int32 Number,bool Start,bool Shelter)
 {
     World->RememberSlot(Number);
-    Panel=TEXT("travel"); PendingImport=nullptr;
+    Panel=TEXT("travel"); PendingImport=nullptr;InTitleContext=false;ArchiveDraftReady=false;
     UGameplayStatics::SetGamePaused(this,false);
     FString Options=FString::Printf(TEXT("ETSlot=%d%s"),FMath::Clamp(Number,1,10),Start?TEXT("?ETContinue"):TEXT(""));
     if(Shelter) Options+=TEXT("?ETRecoverShelter");
@@ -102,11 +102,11 @@ void AETCharacter::Slots()
 void AETCharacter::SlotAction(const FString& Id)
 {
     if(Id==TEXT("slot-back")) {
-        PendingImport=nullptr; PendingSlotAction.Empty();
+        PendingImport=nullptr; PendingSlotAction.Empty();ArchiveDraftReady=false;
         if(SlotOrigin==TEXT("pause")) {Panel.Empty(); Pause();} else Title();
         return;
     }
-    if(Id==TEXT("slot-cancel")) {PendingImport=nullptr; PendingSlotAction.Empty(); SlotMessage=TEXT("Cancelled."); return;}
+    if(Id==TEXT("slot-cancel")) {PendingImport=nullptr; PendingSlotAction.Empty();ArchiveDraftReady=false; SlotMessage=TEXT("Cancelled."); return;}
     if(!PendingSlotAction.IsEmpty()&&Id!=TEXT("slot-confirm")) return;
     if(Id.StartsWith(TEXT("pick-"))) {SelectedSlot=FMath::Clamp(FCString::Atoi(*Id.Mid(5)),1,10); SlotMessage.Empty(); return;}
     const auto Key=World->SlotName(SelectedSlot);
@@ -137,6 +137,7 @@ void AETCharacter::SlotAction(const FString& Id)
     }
     FString Op=Id;
     if(Id==TEXT("slot-confirm")) Op=PendingSlotAction;
+    if(Op!=TEXT("slot-new")) ArchiveDraftReady=false;
     if(Op==TEXT("slot-import")&&Id!=TEXT("slot-confirm")) {
         const FString Path=Pick(false);
         if(Path.IsEmpty()) return;
@@ -156,9 +157,19 @@ void AETCharacter::SlotAction(const FString& Id)
         Source->LookSensitivity=Old->LookSensitivity;Source->SightSensitivity=Old->SightSensitivity;Source->ToggleSights=Old->ToggleSights;Source->LightAimAssist=Old->LightAimAssist;
         Source->InvertLook=Old->InvertLook;
         Source->RetroDisplay=Old->RetroDisplay; Source->RenderScale=Old->RenderScale; Source->HasRingDisplay=true; Source->ViewDistance=Old->ViewDistance;
+        if(ArchiveDraftReady) {
+            const ETTitle::Geo Location{ArchiveDraftLocation.X,ArchiveDraftLocation.Y};
+            if(!ETTitle::Valid(Location)||ArchiveDraftSeed<1||ArchiveDraftSeed>999999999) {
+                ArchiveDraftReady=false;PendingSlotAction.Empty();PendingImport=nullptr;
+                SlotMessage=TEXT("The world location or seed is invalid. Choose a new location and try again.");return;
+            }
+            Source->Seed=ArchiveDraftSeed;Source->FreeRoam=ArchiveDraftExplore;
+            Source->ArchiveName=ArchiveDraftName.Left(36);Source->HasArchiveLocation=true;
+            Source->ArchiveLatitude=float(Location.Lat);Source->ArchiveLongitude=float(Location.Lon);
+        }
     }
-    if(!StoreSlot(Source,SelectedSlot)) {SlotMessage=TEXT("Could not write the slot. Check available storage."); PendingSlotAction.Empty(); PendingImport=nullptr; return;}
-    PendingSlotAction.Empty(); PendingImport=nullptr;
+    if(!StoreSlot(Source,SelectedSlot)) {SlotMessage=TEXT("Could not write the slot. Check available storage."); PendingSlotAction.Empty(); PendingImport=nullptr;ArchiveDraftReady=false; return;}
+    PendingSlotAction.Empty(); PendingImport=nullptr;ArchiveDraftReady=false;
     if(Op==TEXT("slot-new")||SelectedSlot==World->ActiveSlot) {TravelSlot(SelectedSlot,Op==TEXT("slot-new")||SlotOrigin==TEXT("pause")); return;}
     SlotLabels[SelectedSlot-1]=SlotSummary(SelectedSlot); SlotMessage=FString::Printf(TEXT("Saved to slot %02d. Select Play to switch to it."),SelectedSlot);
 }

@@ -80,7 +80,7 @@ void AETCharacter::TurnTool()
 }
 void AETCharacter::Title()
 {
-    TestInvincible=false;
+    TestInvincible=false;InTitleContext=true;ArchiveDraftReady=false;
     OpenPanel(TEXT("title"),TEXT("EARTHtotaled"),TEXT("The Last Signal"));
     if(!World->Review&&!World->FrontierQA&&!World->SlotQA) CheckVersions(true);
 }

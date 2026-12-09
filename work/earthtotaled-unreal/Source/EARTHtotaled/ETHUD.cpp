@@ -3,6 +3,7 @@
 #include "ETField.h"
 #include "ETRingLine.h"
 #include "ETLandfall.h"
+#include "ETGamepad.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -51,9 +52,13 @@ void AETHUD::DialogueSubtitle()
 void AETHUD::DrawHUD()
 {
     Super::DrawHUD(); auto P=Cast<AETCharacter>(GetOwningPawn()); if(!P||!P->World) return;
+    // Draw device hints after every panel, including those with their own early return.
+    struct FControllerHints { AETHUD& HUD; AETCharacter& Player; ~FControllerHints(){ETGamepad::DrawHints(HUD,Player);} } Hints{*this,*P};
     auto W=P->World; auto S=W->State; const float SW=Canvas->SizeX,SH=Canvas->SizeY;
     SpokenChoices.Reset();GuideSpeech.Reset();
     if(SpokenPanel!=P->Panel){SpokenPanel=P->Panel;SpokenFocus=NAME_None;}
+    if(DrawTitleScreen(P)) return;
+    if(ETGamepad::DrawUtilities(*this,*P)) return;
     if(P->Panel==TEXT("wake")){DrawWake(P);return;}
     if(P->Panel==TEXT("console")) return;
     if(P->Panel==TEXT("arrival")||P->Panel==TEXT("updates")||P->Panel==TEXT("relics")) {DrawLandfall(P);return;}
@@ -339,6 +344,7 @@ void AETHUD::DrawHUD()
             Button(TEXT("weather-volume"),FString::Printf(TEXT("Weather volume   %d%%"),S->WeatherVolume),X+ControlWidth+12,BY+80,ControlWidth);
             Button(TEXT("slots"),TEXT("Survivor saves"),X+2*(ControlWidth+12),BY+80,ControlWidth);
             Button(TEXT("aim-controls"),TEXT("Aim controls"),X+2*(ControlWidth+12),BY+122,ControlWidth);
+            Button(TEXT("pad-settings"),TEXT("Xbox controller"),X+2*(ControlWidth+12),BY+164,ControlWidth);
             Button(TEXT("skills"),TEXT("Survivor skill web  /  K"),X+ControlWidth+12,BY+122,ControlWidth);
             Button(TEXT("updates"),TEXT("Game updates"),X,BY+122,ControlWidth);
         }

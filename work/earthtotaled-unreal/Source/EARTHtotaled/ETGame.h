@@ -10,6 +10,7 @@
 #include "ETDayCycle.h"
 #include "ETWakeState.h"
 #include "ETFieldState.h"
+#include "ETTitleState.h"
 #include "ETGame.generated.h"
 
 class UCameraComponent;
@@ -33,6 +34,7 @@ class UMaterialInstanceDynamic;
 class USkyAtmosphereComponent;
 class UETGeology;
 class UPointLightComponent;
+class UTexture2D;
 
 struct FETSupply
 {
@@ -134,6 +136,11 @@ public:
     UPROPERTY() int32 Schema=1;
     UPROPERTY() FETWakeSave Wake;
     UPROPERTY() int32 Seed=84371;
+    // Optional archive metadata. Older saves keep their original seed, world and checkpoint.
+    UPROPERTY() FString ArchiveName;
+    UPROPERTY() bool HasArchiveLocation=false;
+    UPROPERTY() float ArchiveLatitude=0;
+    UPROPERTY() float ArchiveLongitude=0;
     // Absent in older slots. Their harvest IDs, mine coordinates and rail geometry use the original layout.
     UPROPERTY() bool NaturalWorld=false;
     void SeedNewWorld(bool RepeatableTest=false,int32 PreviousSeed=0);
@@ -809,6 +816,14 @@ public:
     int32 GunRank(int32 Index) const;
     static float NextGunRank(int32 Rank);
     void Title(); void ContinueSurvivor(); void StartFresh(bool Explore=false);
+    bool IsTitleScreen() const;
+    bool IsTitleContext() const { return InTitleContext||IsTitleScreen(); }
+    bool InTitleContext=false;
+    bool TitleAction(const FString& Id);
+    bool ArchiveDraftReady=false,ArchiveDraftExplore=false;
+    int32 ArchiveDraftSeed=0;
+    FString ArchiveDraftName;
+    FVector2D ArchiveDraftLocation=FVector2D::ZeroVector;
     bool PendingFreeStart=false,ShowTranscript=false;
     double StrideUntil=-1.;
     FString FieldFeedback;
@@ -870,6 +885,20 @@ class EARTHTOTALED_API AETHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
+    virtual void NotifyHitBoxBeginCursorOver(FName BoxName) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    bool DrawTitleScreen(AETCharacter* Player);
+    bool HandleTitleAction(AETCharacter& Player,const FString& Id);
+    void RefreshTitleSlots(AETCharacter& Player);
+    void TitleRotate(float Yaw,float Pitch);
+    void TitleSelectAdjacent(int32 Direction);
+    void TitleSelectCenter();
+    bool TitlePointer(FVector2D Pixel,bool Place);
+    FETTitleState TitleUI;
+    UPROPERTY() UTexture2D* TitleWordmark=nullptr;
+    UPROPERTY() UMaterialInstanceDynamic* TitleGlobe=nullptr;
+    UPROPERTY() USoundBase* TitleSound=nullptr;
+    UPROPERTY() UAudioComponent* TitleMusic=nullptr;
     void Text(const FString& Value, float X, float Y, FLinearColor Color=FLinearColor::White, float Scale=1);
     void Wrapped(const FString& Value, float X, float Y, float Width, float Scale=1);
     void Button(const FString& Id, const FString& Label, float X, float Y, float Width=260);
