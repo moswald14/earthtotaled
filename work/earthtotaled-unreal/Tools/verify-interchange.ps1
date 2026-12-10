@@ -2,7 +2,6 @@ param(
     [Parameter(Mandatory)][string]$GameRoot,
     [Parameter(Mandatory)][string]$QaRoot,
     [ValidateSet('All','Excursion','Doors','Shuttles')][string]$Suite='All',
-    [ValidateRange(0,2147483647)][int]$WorldSeed=0,
     [switch]$Offscreen
 )
 $ErrorActionPreference='Stop'
@@ -16,7 +15,6 @@ function Run-Trip([string]$Name,[string[]]$Options,[int]$Limit) {
     elseif(!$return) {throw "Choose an empty test folder for $Name."}
     $report=Join-Path $save 'transit.txt'
     $flags=@('-ETInterchange','-unattended','-nosound','-windowed','-ResX=1280','-ResY=720',('-UserDir="'+$folder+'"'))+$Options
-    if($WorldSeed){$flags+="-ETTestWorldSeed=$WorldSeed"}
     if($Offscreen){$flags+='-RenderOffscreen'}
     $started=Get-Date
     $process=Start-Process -FilePath $game -ArgumentList $flags -WindowStyle Hidden -PassThru
