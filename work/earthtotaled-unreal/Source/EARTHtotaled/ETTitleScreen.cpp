@@ -417,7 +417,7 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
             if(S.Number==UI.Selected)Rect(X,Row,3,51,Teal);
             Label(FString::Printf(TEXT("%02d"),S.Number),X+12,Row+16,Teal,1.f);
             Label(Fit(S.Name,LW-65,1.05f),X+52,Row+7,S.Occupied?Ink:Muted,1.05f);
-            Label(Fit(S.Summary,LW-65,.82f),X+52,Row+29,Muted,.82f);
+            Label(Fit(S.Summary,LW-65,.95f),X+52,Row+28,Muted,.95f);
             if(P->PendingSlotAction.IsEmpty())Choice({OX+X*Scale,OY+Row*Scale},{LW*Scale,51*Scale},FName(*Id),S.Name+TEXT(". ")+S.Summary);
         }
         Action(TEXT("title-page"),UI.Page?TEXT("< Slots 01 - 05"):TEXT("Slots 06 - 10 >"),X,Y+333,LW,30);
@@ -539,10 +539,10 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
         }
         UI.PointerDown=Held;
     } else {UI.Dragging=false;UI.PointerDown=false;}
-    Rect(24,770,1232,1,Muted*.25f);
+    Rect(24,766,1232,1,Muted*.25f);
     Label(ETGamepad::UsingGamepad(*P)?TEXT("D-pad / LS  Choose     A  Select     B  Back     RS  Globe     LB / RB  Save     X  Location"):
-        TEXT("Arrows  Choose     Enter  Select     Esc  Back     Drag  Rotate globe     F3  Read aloud"),30,782,Muted,.78f);
-    Action(TEXT("title-music-footer"),UI.MusicMuted?TEXT("Play soundtrack"):TEXT("Mute soundtrack"),1090,778,150,22,TitleSound!=nullptr);
+        TEXT("Arrows  Choose     Enter  Select     Esc  Back     Drag  Rotate globe     F3  Read aloud"),30,777,Muted,.93f);
+    Action(TEXT("title-music-footer"),UI.MusicMuted?TEXT("Play soundtrack"):TEXT("Mute soundtrack"),1090,772,150,22,TitleSound!=nullptr);
     if(!UI.Notice.IsEmpty()) Label(Fit(UI.Notice,1030,.83f),35,749,Teal,.83f);
     if(!TitleWordmark||!TitleGlobe) Label(TEXT("Title art unavailable / run the project's title asset import."),593,93,Ink,.83f);
     if(SpokenFocus.IsNone()||!SpokenChoices.ContainsByPredicate([&](const auto& C){return C.Key==SpokenFocus;})) {

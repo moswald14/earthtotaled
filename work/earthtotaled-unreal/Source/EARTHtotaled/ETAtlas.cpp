@@ -1,6 +1,7 @@
 #include "ETWakeVehicle.h"
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETGamepad.h"
 #include "ETConquest.h"
 #include "ETRingLine.h"
 #include "ETRailDistricts.h"
@@ -340,12 +341,13 @@ void AETHUD::DrawNavigation(AETCharacter* P)
     FillBox(*this,FBox2D(Top-FVector2D(3,3),Top+FVector2D(Side+3,Side+23*U)),Panel);
     const ETNav::FChart Mini{Top,FVector2D(Side),Here,26500.}; DrawChart(P,Mini,true);
     Text(TEXT("N"),Top.X+5,Top.Y+2,Ink,.9*U);
-    FString Nearby=TEXT("M   Field atlas");
+    const FString OpenMapKey=ETGamepad::Hint(*P,TEXT("M   "),TEXT("D-Up   "));
+    FString Nearby=OpenMapKey+TEXT("Field atlas");
     if(auto* Region=P->World->Regions.FindRef({FMath::FloorToInt32(Here.X/AETWorld::RegionSize),FMath::FloorToInt32(Here.Y/AETWorld::RegionSize)})) {
         double Nearest=800;
         for(const auto& Road:Region->LocalRoads) {
             const double D=Road.Distance(Here);
-            if(D<Road.Width*.5+135&&D<Nearest) {Nearby=FString(TEXT("M   "))+Road.Name;Nearest=D;}
+            if(D<Road.Width*.5+135&&D<Nearest) {Nearby=OpenMapKey+Road.Name;Nearest=D;}
         }
     }
     Text(Nearby,Top.X+3,Top.Y+Side+3,Sage,.85*U);
@@ -393,12 +395,14 @@ void AETHUD::DrawAtlas(AETCharacter* P)
         }
     }
     const TCHAR* Labels[]={TEXT("−  Zoom out"),TEXT("+  Zoom in"),TEXT("Home  /  Player"),TEXT("C  /  Nearest city"),TEXT("Del  /  Remove pin"),TEXT("M  /  Back")};
+    const TCHAR* PadLabels[]={TEXT("LB  /  Zoom out"),TEXT("RB  /  Zoom in"),TEXT("Y  /  Player"),TEXT("D-Left  /  City"),TEXT("X  /  Remove pin"),TEXT("B  /  Back")};
+    const bool Pad=ETGamepad::UsingGamepad(*P);
     for(int I=0;I<6;++I) {
         const auto B=ETNav::AtlasButton(Chart,I);
         FillBox(*this,B,FLinearColor(.10,.15,.119));
-        TickText(*this,Labels[I],{B.GetCenter().X,B.Min.Y+6*U},I==4&&!Pinned?Sage:Ink,1.02*U);
+        TickText(*this,Pad?PadLabels[I]:Labels[I],{B.GetCenter().X,B.Min.Y+6*U},I==4&&!Pinned?Sage:Ink,1.02*U);
     }
-    Text(P->MapMessage.IsEmpty()?TEXT("H  Rail command    ·    R  Trains    ·    L  Loot    ·    Drag to pan    ·    Scroll to zoom"):P->MapMessage,
+    Text(P->MapMessage.IsEmpty()?(Pad?TEXT("R3  Rail command    ·    D-Right  Trains    ·    D-Up  Loot    ·    LS  Pan"):TEXT("H  Rail command    ·    R  Trains    ·    L  Loot    ·    Drag to pan    ·    Scroll to zoom")):P->MapMessage,
         X,End.Y+56*U,Ink,.99*U);
     const FString Legend=TEXT("City / amber     Pin / blue     Rail / teal"); GetTextSize(Legend,TW,TH,GEngine->GetSmallFont(),.92*U);
     if(View.X>1050*U) Text(Legend,End.X-TW,End.Y+57*U,Sage,.92*U);

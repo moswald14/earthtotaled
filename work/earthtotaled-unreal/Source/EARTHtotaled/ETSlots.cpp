@@ -2,6 +2,7 @@
 #include "ETLandfall.h"
 #include "ETSaveDisk.h"
 #include "ETGamepad.h"
+#include "ETPlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
@@ -74,6 +75,7 @@ void AETCharacter::TravelSlot(int32 Number,bool Start,bool Shelter)
     Panel=TEXT("travel"); PendingImport=nullptr;InTitleContext=false;ArchiveDraftReady=false;
     UGameplayStatics::SetGamePaused(this,false);
     FString Options=FString::Printf(TEXT("ETSlot=%d%s"),FMath::Clamp(Number,1,10),Start?TEXT("?ETContinue"):TEXT(""));
+    if(const auto* PC=Cast<AETPlayerController>(Controller))Options+=PC->ControllerTravelOption();
     if(Shelter) Options+=TEXT("?ETRecoverShelter");
     UGameplayStatics::OpenLevel(this,FName(*UGameplayStatics::GetCurrentLevelName(this,true)),true,Options);
 }

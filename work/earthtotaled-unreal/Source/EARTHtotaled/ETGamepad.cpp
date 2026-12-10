@@ -20,6 +20,13 @@ bool ETGamepad::UsingGamepad(const AETCharacter& P)
     const auto* PC=Cast<AETPlayerController>(P.GetController());return PC&&PC->IsUsingGamepad();
 }
 
+FString ETGamepad::Hint(const AETCharacter& P,const TCHAR* Keyboard,const TCHAR* Pad)
+{
+    const auto* PC=Cast<AETPlayerController>(P.GetController());
+    if(!PC||!PC->IsUsingGamepad())return Keyboard;
+    return P.Panel.IsEmpty()?PC->GameplayHint(Pad):FString(Pad);
+}
+
 bool ETGamepad::DrawUtilities(AETHUD& H,AETCharacter& P)
 {
     const bool Settings=P.Panel==TEXT("gamepad-settings");
@@ -43,12 +50,18 @@ bool ETGamepad::DrawUtilities(AETHUD& H,AETCharacter& P)
             {TEXT("D-pad"),TEXT("Up: map   Down: journal   Left: heal   Right: drink")},
             {TEXT("Menus"),TEXT("D-pad or LS choose / A select / B back / Y read")},
             {TEXT("Globe"),TEXT("RS rotates / LB-RB pins / X selects center")},
-            {TEXT("Map"),TEXT("LS pans / LB-RB zoom / A pin / X delete / Y center")},
+            {TEXT("Map"),TEXT("LS pans / LB-RB zoom / A pin / R3 Rail command")},
             {TEXT("Roadster"),TEXT("LS drives / RB engine / A brake / B + LS back reverses")},
             {TEXT("Aircraft"),TEXT("LS throttle-steer / RB engine / A climb / B descend")}
         };
         float Row=Y+80*Scale;
-        for(const auto& Line:Lines){H.Text(Row<Y+265*Scale?PC->GameplayHint(Line.Key):Line.Key,X,Row,Mint,Scale);H.Text(Line.Value,X+158*Scale,Row,Bone,.92f*Scale);Row+=28*Scale;}
+        for(const auto& Line:Lines){
+            const bool Vehicle=Line.Key==TEXT("Roadster")||Line.Key==TEXT("Aircraft");
+            const bool Fixed=Vehicle||Line.Key==TEXT("Globe")||Line.Key==TEXT("Map")||Line.Key==TEXT("Menus");
+            H.Text(Fixed?Line.Key:PC->GameplayHint(Line.Key),X,Row,Mint,Scale);
+            H.Text(Vehicle?PC->GameplayHint(Line.Value):Line.Value,X+158*Scale,Row,Bone,.92f*Scale);
+            Row+=28*Scale;
+        }
         H.Button(TEXT("pad-back"),TEXT("Back"),X,Row+10*Scale,Column);
         return true;
     }
@@ -123,7 +136,7 @@ void ETGamepad::DrawHints(AETHUD& H,AETCharacter& P)
     if(!PC->IsUsingGamepad())return;
     // The globe has its own designed footer. Legacy pages opened from that
     // title also retain the title lifecycle and never need a gameplay footer.
-    if(P.IsTitleContext())return;
+    if(P.IsTitleContext()||P.Panel.StartsWith(TEXT("gamepad")))return;
     FString Hint;
     if(P.Panel==TEXT("map")){
         const auto Chart=ETNav::Atlas(Size,P.MapCenter,P.MapSpan);

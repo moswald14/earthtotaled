@@ -15,6 +15,7 @@
 #include "Misc/Paths.h"
 #include "Sound/SoundWave.h"
 #include "UnrealClient.h"
+#include "Widgets/SWindow.h"
 
 // Only a disposable profile with an explicit script can run this probe.
 // Gamepad buttons go through the engine viewport or Slate, including release frames.
@@ -28,11 +29,13 @@ namespace
         double Deadline=0;
         FKey Release;
         bool SlateRelease=false;
+        TMap<FKey,float> HeldAxes;
+        float StepTime=0;
         FVector Point=FVector::ZeroVector;
         FRotator View=FRotator::ZeroRotator;
         double Longitude=0,Span=0;
         FVector2D MapOrigin=FVector2D::ZeroVector;
-        int32 Ammo=0;
+        int32 Ammo=0,Volume=0;
         void Log(const FString& Message){
             Report.Add(Message);
             FFileHelper::SaveStringArrayToFile(Report,*(Directory/TEXT("archive-results.txt")));
@@ -46,13 +49,27 @@ namespace
                 else FSlateApplication::Get().ProcessKeyUpEvent(Event);
             }else Viewport->InputKey(FInputKeyEventArgs::CreateSimulated(Which,Down?IE_Pressed:IE_Released,Down?1.f:0.f,1,Device,false,Viewport->Viewport));
         }
-        bool Tick(float){
+        void Axis(AETPlayerController& PC,const FKey& Key,float Value,float Dt){
+            const auto Device=IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+            auto* Character=Cast<AETCharacter>(PC.GetPawn());
+            if(Character&&!Character->Panel.IsEmpty()){
+                FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(Key,FModifierKeysState(),Device,false,0,0,Value));
+            }else{
+                auto* VP=PC.GetWorld()->GetGameViewport();
+                VP->InputAxis(FInputKeyEventArgs(VP->Viewport,Device,Key,Value,Dt,1,FPlatformTime::Cycles64()));
+            }
+        }
+        bool Tick(float Dt){
             if(!GEngine||!GEngine->GameViewport)return true;
             auto* World=GEngine->GameViewport->GetWorld();
             auto* PC=World?Cast<AETPlayerController>(World->GetFirstPlayerController()):nullptr;
             auto* P=PC?Cast<AETCharacter>(PC->GetPawn()):nullptr;
             auto* H=PC?Cast<AETHUD>(PC->GetHUD()):nullptr;
             if(!P||!H||!P->World||!P->World->State)return true;
+            for(const auto& Entry:HeldAxes)Axis(*PC,Entry.Key,Entry.Value,Dt);
+            StepTime+=Dt;
+            if(StepTime<.11f)return true;
+            StepTime=0;
             if(Release.IsValid()){Key(*PC,Release,false,SlateRelease);Release=FKey();return true;}
             if(Idle>0){--Idle;return true;}
             if(Row>=Steps.Num()){Log(TEXT("PASS end of script"));FPlatformMisc::RequestExit(false);return false;}
@@ -62,7 +79,22 @@ namespace
             const FString& Op=Words[0];const FString& Arg=Words[1];
             auto& W=*P->World;auto& S=*W.State;auto& UI=H->TitleUI;
             bool OK=true;
-            if(Op==TEXT("wait")) Idle=FMath::Clamp(FCString::Atoi(*Arg),1,100);
+            if(Op==TEXT("window")){
+                auto& Slate=FSlateApplication::Get();
+                const auto Window=World->GetGameViewport()->GetWindow();
+                OK=Window.IsValid()&&(Arg==TEXT("active")||Arg==TEXT("inactive"));
+                if(OK){
+                    const bool Active=Arg==TEXT("active");
+                    Slate.OnApplicationActivationChanged(Active);
+                    Slate.ProcessWindowActivatedEvent(FWindowActivateEvent(Active?FWindowActivateEvent::EA_Activate:FWindowActivateEvent::EA_Deactivate,Window.ToSharedRef()));
+                    Idle=3;
+                }
+            }else if(Op==TEXT("controller")){
+                auto& Devices=IPlatformInputDeviceMapper::Get();
+                const auto Device=Devices.GetDefaultInputDevice();
+                OK=Arg==TEXT("disconnect")||Arg==TEXT("reconnect");
+                if(OK)Devices.GetOnInputDeviceConnectionChange().Broadcast(Arg==TEXT("disconnect")?EInputDeviceConnectionState::Disconnected:EInputDeviceConnectionState::Connected,PC->GetPlatformUserId(),Device);
+            }else if(Op==TEXT("wait")) Idle=FMath::Clamp(FCString::Atoi(*Arg),1,100);
             else if(Op==TEXT("panel"))OK=P->Panel==(Arg==TEXT("play")?FString():Arg)&&H->SpokenPanel==P->Panel;
             else if(Op==TEXT("choose")||Op==TEXT("focus")){
                 OK=H->SpokenPanel==P->Panel&&H->SpokenChoices.ContainsByPredicate([&](const auto& C){return C.Key==FName(*Arg);});
@@ -73,19 +105,15 @@ namespace
                 if(OK){Key(*PC,K,Op!=TEXT("up"),UseSlate);if(Op==TEXT("tap")||UseSlate){Release=K;SlateRelease=UseSlate;}}
             }else if(Op==TEXT("axis")&&Words.Num()==4){
                 const FKey K{FName(*Arg)};OK=K.IsValid();const float V=FCString::Atof(*Words[2]);
-                auto* VP=World->GetGameViewport();
-                const auto D=IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
-                if(!P->Panel.IsEmpty())
-                    FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(K,FModifierKeysState(),D,false,0,0,V));
-                else VP->InputAxis(FInputKeyEventArgs(VP->Viewport,D,K,V,.016f,1,FPlatformTime::Cycles64()));
-                // Re-submit as a held stick across real ticks, like XInput.
+                if(FMath::IsNearlyZero(V)){HeldAxes.Remove(K);Axis(*PC,K,0.f,Dt);}
+                else HeldAxes.Add(K,V);
                 const int N=FCString::Atoi(*Words[3]);
                 if(N>1)Steps.Insert(FString::Printf(TEXT("axis %s %.3f %d"),*Arg,V,N-1),Row+1);
             }else if(Op==TEXT("photo")){
                 FScreenshotRequest::RequestScreenshot(Directory/(FPaths::MakeValidFileName(Arg)+TEXT(".png")),false,false);Idle=3;
             }else if(Op==TEXT("remember")){
                 Point=P->GetActorLocation();View=PC->GetControlRotation();Longitude=UI.Camera.Lon;
-                Span=P->MapSpan;MapOrigin=P->MapCenter;
+                Span=P->MapSpan;MapOrigin=P->MapCenter;Volume=UI.Volume;
                 Ammo=S.Ammo.IsValidIndex(S.Weapon)?P->CurrentMagazine():0;
             }else if(Op==TEXT("fixture")){
                 if(Arg==TEXT("kit")){S.Scrap=400;S.Gold=120;S.Meds=3;for(const auto& Item:W.Supplies)S.Inventory.Add(Item.Id,50);P->TestInvincible=true;}
@@ -99,7 +127,13 @@ namespace
                 else if(Arg==TEXT("car")||Arg==TEXT("plane")){
                     S.Wake.Chapter=ETWake::Flight;W.RefreshWake();
                     auto* Vehicle=Arg==TEXT("car")?W.WakeCar:W.WakePlane;
-                    OK=IsValid(Vehicle);if(OK)P->EnterRide(Vehicle,true);
+                    OK=IsValid(Vehicle);
+                    if(OK){
+                        const auto At=Vehicle->GetActorLocation()+FVector(0,-170,45);
+                        P->SetActorLocation(At,false);
+                        PC->SetControlRotation((Vehicle->GetActorLocation()-At).Rotation());
+                        P->Focus=nullptr;P->FocusBuild.Reset();
+                    }
                 }else if(Arg==TEXT("stop-vehicle")&&P->Ride()){P->Ride()->State().Flying=false;P->Ride()->State().Speed=0;}
                 else if(Arg==TEXT("title"))P->Title();
                 else if(Arg==TEXT("loop")&&H->TitleMusic&&H->TitleSound){H->TitleMusic->Play(FMath::Max(0.f,H->TitleSound->Duration-.4f));}
@@ -108,11 +142,13 @@ namespace
                 if(Arg==TEXT("assets"))OK=H->TitleWordmark&&H->TitleGlobe&&UI.Slots.Num()==10;
                 else if(Arg==TEXT("music"))OK=H->TitleMusic&&H->TitleMusic->IsPlaying()&&Cast<USoundWave>(H->TitleSound)&&Cast<USoundWave>(H->TitleSound)->bLooping;
                 else if(Arg==TEXT("mute"))OK=UI.MusicMuted&&H->TitleMusic&&H->TitleMusic->VolumeMultiplier<.03f;
+                else if(Arg==TEXT("softer"))OK=UI.Volume<Volume&&H->TitleMusic&&FMath::Abs(H->TitleMusic->VolumeMultiplier-UI.Volume*.01f)<.02f;
                 else if(Arg==TEXT("rotation"))OK=FMath::Abs(ETTitle::Wrap(UI.Camera.Lon-Longitude))>.1;
                 else if(Arg==TEXT("slot")&&Words.Num()==3)OK=UI.Selected==FCString::Atoi(*Words[2]);
                 else if(Arg==TEXT("framed"))OK=UI.Slots.IsValidIndex(UI.Selected-1)&&ETTitle::Distance(UI.Camera,UI.Slots[UI.Selected-1].Location)<1.;
                 else if(Arg==TEXT("focus")&&Words.Num()==3)OK=H->SpokenFocus==FName(*Words[2]);
                 else if(Arg==TEXT("name"))OK=S.ArchiveName==TEXT("KIT")&&S.HasArchiveLocation&&S.Seed==725;
+                else if(Arg==TEXT("pad-mode"))OK=PC->IsUsingGamepad();
                 else if(Arg==TEXT("moved"))OK=FVector::Dist2D(P->GetActorLocation(),Point)>10.;
                 else if(Arg==TEXT("looked"))OK=FMath::Abs(FRotator::NormalizeAxis(PC->GetControlRotation().Yaw-View.Yaw))>1.f;
                 else if(Arg==TEXT("aim"))OK=P->Aiming;
@@ -120,6 +156,10 @@ namespace
                 else if(Arg==TEXT("safe"))OK=!P->Firing&&!P->Aiming&&!P->Sprinting&&FVector::Dist2D(P->GetActorLocation(),Point)<12.;
                 else if(Arg==TEXT("favorite"))OK=S.FavoriteKit.Num()>0;
                 else if(Arg==TEXT("bound"))OK=PC->GameplayLayout.IsValidIndex(2)&&PC->GameplayLayout[2]==0;
+                else if(Arg==TEXT("calibration"))OK=PC->GamepadLookSpeed==130&&FMath::IsNearlyEqual(PC->GamepadDeadZone,.20f)&&PC->bInvertGamepadY&&PC->bToggleGamepadAim;
+                else if(Arg==TEXT("defaults"))OK=PC->GamepadLookSpeed==120&&FMath::IsNearlyEqual(PC->GamepadDeadZone,.18f)&&!PC->bInvertGamepadY&&!PC->bToggleGamepadAim&&PC->GameplayLayout.Find(0)==0;
+                else if(Arg==TEXT("free"))OK=S.FreeRoam;
+                else if(Arg==TEXT("guided"))OK=!S.FreeRoam;
                 else if(Arg==TEXT("zoom"))OK=P->MapSpan<Span;
                 else if(Arg==TEXT("pan"))OK=FVector2D::Distance(MapOrigin,P->MapCenter)>10.;
                 else if(Arg==TEXT("pin"))OK=S.MapPins.IsValidIndex(S.TrackedPin);
@@ -131,7 +171,10 @@ namespace
                 else if(Arg==TEXT("borer"))OK=P->Borer;
                 else if(Arg==TEXT("square"))OK=S.SquareBorer;
                 else if(Arg==TEXT("engine"))OK=P->Ride()&&P->Ride()->State().Started;
+                else if(Arg==TEXT("boarded"))OK=P->Ride()!=nullptr;
                 else if(Arg==TEXT("speed"))OK=P->Ride()&&P->Ride()->State().Speed>2;
+                else if(Arg==TEXT("airborne"))OK=P->Ride()&&P->Ride()->State().Flying;
+                else if(Arg==TEXT("landed"))OK=P->Ride()&&!P->Ride()->State().Flying;
                 else if(Arg==TEXT("foot"))OK=!P->Ride();
                 else if(Arg==TEXT("ps2"))OK=P->FieldDisplayInstance&&P->Camera->PostProcessSettings.WeightedBlendables.Array.Num()>0;
                 else if(Arg==TEXT("protected"))OK=P->IsTitleContext()&&!W.Save();
@@ -154,11 +197,15 @@ void StartArchiveTrial()
     if(Started||!FParse::Param(FCommandLine::Get(),TEXT("ETArchiveTrial")))return;
     FString UserDir;
     if(!FParse::Value(FCommandLine::Get(),TEXT("-UserDir="),UserDir))return;
-    const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
-    if(!FPaths::IsSamePath(Saved,FPaths::ConvertRelativePathToFull(UserDir)/TEXT("Saved")))return;
+    FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
+    FString Expected=FPaths::ConvertRelativePathToFull(UserDir)/TEXT("Saved");
+    FPaths::NormalizeDirectoryName(Saved);
+    FPaths::NormalizeDirectoryName(Expected);
+    if(!FPaths::IsSamePath(Saved,Expected))return;
     TSharedRef<FArchiveProbe> Probe=MakeShared<FArchiveProbe>();
     Probe->Directory=Saved;
     if(!FFileHelper::LoadFileToStringArray(Probe->Steps,*(Saved/TEXT("archive.fixture"))))return;
+    Probe->Log(TEXT("START isolated native archive trial"));
     Started=true;Probe->Idle=8;Probe->Deadline=FPlatformTime::Seconds()+90.;
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.11f);
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}));
 }

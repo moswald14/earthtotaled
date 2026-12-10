@@ -1,3 +1,4 @@
+window active
 panel title
 check assets
 check music
@@ -7,6 +8,11 @@ wait 25
 remember globe
 wait 10
 check rotation
+focus title-pick-1
+slate Gamepad_DPad_Down
+check focus title-pick-2
+slate Gamepad_DPad_Up
+check focus title-pick-1
 slate Gamepad_RightShoulder
 check slot 2
 check framed
@@ -32,6 +38,7 @@ panel arrival
 choose skip
 panel play
 check name
+check pad-mode
 check ps2
 fixture kit
 remember ground
@@ -88,10 +95,20 @@ axis Gamepad_LeftX 0 2
 check pan
 slate Gamepad_FaceButton_Bottom
 check pin
+slate Gamepad_RightThumbstick
+panel rail-command
+slate Gamepad_FaceButton_Right
+panel play
+tap Gamepad_DPad_Up
+panel map
 slate Gamepad_FaceButton_Right
 panel play
 tap Gamepad_DPad_Down
-panel journal
+panel wake
+choose field-guidance
+check free
+choose field-guidance
+check guided
 slate Gamepad_FaceButton_Right
 tap Gamepad_LeftShoulder
 choose pad-build
@@ -106,6 +123,8 @@ check square
 tap Gamepad_LeftShoulder
 choose pad-borer
 fixture car
+tap Gamepad_FaceButton_Left
+check boarded
 tap Gamepad_RightShoulder
 check engine
 axis Gamepad_LeftY 1 8
@@ -115,22 +134,41 @@ fixture stop-vehicle
 tap Gamepad_FaceButton_Left
 check foot
 fixture plane
+tap Gamepad_FaceButton_Left
+check boarded
 tap Gamepad_RightShoulder
 check engine
-axis Gamepad_LeftY 1 8
+down Gamepad_FaceButton_Bottom
+axis Gamepad_LeftY 1 25
 check speed
+check airborne
+up Gamepad_FaceButton_Bottom
+down Gamepad_FaceButton_Right
+axis Gamepad_LeftY -1 35
+check landed
+up Gamepad_FaceButton_Right
 axis Gamepad_LeftY 0 1
-fixture stop-vehicle
 tap Gamepad_FaceButton_Left
 check foot
+controller disconnect
+panel pause
+controller reconnect
+panel pause
+choose resume
+panel play
+down Gamepad_RightTrigger
 tap Gamepad_Special_Right
 panel pause
 remember paused
-down Gamepad_RightTrigger
 axis Gamepad_LeftY 1 3
+check safe
+choose resume
+panel play
 check safe
 up Gamepad_RightTrigger
 axis Gamepad_LeftY 0 2
+tap Gamepad_Special_Right
+panel pause
 choose pad-settings
 panel gamepad-settings
 choose pad-remap
@@ -139,7 +177,11 @@ slate Gamepad_FaceButton_Left
 check bound
 photo gamepad-remap
 choose pad-back
-choose pad-reset
+choose pad-look-up
+choose pad-dead-up
+choose pad-invert
+choose pad-aim
+check calibration
 choose pad-back
 panel pause
 choose main-menu
@@ -147,6 +189,10 @@ panel title
 check music
 check protected
 choose title-settings
+remember volume
+choose title-volume-down
+check softer
+choose title-volume-up
 choose title-motion
 wait 2
 remember steady-globe
@@ -163,5 +209,13 @@ choose title-back
 choose title-continue
 panel play
 check name
+check pad-mode
 check favorite
+check calibration
+check bound
+wait 64
 photo field-return
+tap Gamepad_Special_Right
+choose pad-settings
+choose pad-reset
+check defaults

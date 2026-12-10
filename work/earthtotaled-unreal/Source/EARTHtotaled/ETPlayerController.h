@@ -30,6 +30,7 @@ public:
     void OpenUtilities();
     bool RoutePadEvent(FKey Key,bool Pressed,bool Repeat,FInputDeviceId Device);
     FString GameplayHint(const FString& Text) const;
+    FString ControllerTravelOption() const;
     FString BindingLabel(int32 Action) const;
     bool EditingLayout=false;
     int32 AwaitingBinding=INDEX_NONE;

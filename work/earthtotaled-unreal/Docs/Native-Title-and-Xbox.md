@@ -116,6 +116,7 @@ is time-based. Controller settings are stored on this PC.
 | Boring tool | RT / LT / RB | Bore / survey / change cutter |
 | Map | Left stick / LB-RB | Pan / zoom |
 | Map | A / X / Y / B | Place pin / remove tracked pin / center / Back |
+| Map | R3 | Open the 1.25 rail command desk |
 
 Field Tools exposes the builder, boring tool, winch, skills, building material,
 building upgrade, supplies, guidance and controller settings without keyboard
@@ -181,7 +182,7 @@ Asset provenance and material/import details are in
 
 ## Native input and save checks
 
-Run `Tools/verify-archive.ps1` with the path to the packaged shipping executable, a new test profile, an existing disposable legacy survivor and `-Scenario tour`. It launches the game and plays the checked-in script through Unreal input. The tour records screenshots and a native text report. The test fixture positions vehicles and a miner for coverage. It selects visible Canvas actions and sends controller confirmation through Slate.
+Run `Tools/verify-archive.ps1` with the path to the packaged shipping executable, a new test profile, an existing disposable legacy survivor and `-Scenario tour`. It launches the game and plays the checked-in script through Unreal input. The tour records screenshots and a native text report. The fixture places the survivor beside vehicles and supplies a miner for coverage. It selects visible Canvas actions and sends controller confirmation through Slate. Directional navigation, stick movement, driving, flight, aiming and held-input transitions use engine input events. The script also exercises the controller disconnect and reconnect callbacks. Physical controller feel and the speaker mix need a hands-on pass.
 
 For the transfer run, use another fresh profile and `-Scenario files`. Supply the named slot 02 created by the first run as `-NamedSave`. The verifier checks an old save byte for byte, confirms recovery of an unreadable slot, and exercises import, replacement, removal and restoration. Testing uses only the explicitly supplied disposable profile.
 

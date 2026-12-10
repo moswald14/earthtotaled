@@ -167,12 +167,13 @@ void AETHUD::DrawHUD()
     DrawRect(FLinearColor(.012f,.019f,.015f,.72f),20,SH-104,560,92);
     DrawRect(FLinearColor(.012f,.019f,.015f,.72f),SW-315,SH-103,300,90);
     Text(TEXT("EARTHtotaled"),32,24,Bone,1.8f); Text(TEXT("THE LAST SIGNAL"),34,52,Muted,.9f);
+    const auto Hint=[P](const TCHAR* Keys,const TCHAR* Pad){return ETGamepad::Hint(*P,Keys,Pad);};
     const bool Campaign=S->Wake.Chapter!=ETWake::Missing||S->ArrivalStage!=1;
     const bool RailLead=ETCommandUI::FieldHUD(*this,*P);
     if(!RailLead&&S->FreeRoam){
         Text(TEXT("FREE ROAM"),32,83,Mint,1.1f);
-        if(S->FieldPractice<5)Text(FString::Printf(TEXT("Field practice   %d / %d    K skills    F3 listen"),S->FieldPractice,S->FieldPractice<2?2:5),32,105,Bone,1.01f);
-        else Text(TEXT("K skills    J journal    F3 listen"),32,105,Muted,.94f);
+        if(S->FieldPractice<5)Text(FString::Printf(TEXT("Field practice   %d / %d    %s"),S->FieldPractice,S->FieldPractice<2?2:5,*Hint(TEXT("K skills    F3 listen"),TEXT("LB / Skills or Read aloud"))),32,105,Bone,1.01f);
+        else Text(Hint(TEXT("K skills    J journal    F3 listen"),TEXT("LB / Skills    D-Down journal")),32,105,Muted,.94f);
     }else if(!RailLead){
         Text(Campaign?(S->Wake.Chapter==ETWake::Home?TEXT("MEGAWAKE  /  KIT IS HOME"):TEXT("MEGAWAKE  /  FIND KIT")):W->StoryTitle(),32,83,Mint,1.1f);
         Text(Campaign?ETWake::Objective(S->Wake):W->StoryObjective(),32,105,Bone,1.01f);
@@ -181,17 +182,17 @@ void AETHUD::DrawHUD()
     Text(FString::Printf(TEXT("DAY %d   %02d:%02d   /   %s"),1+FMath::FloorToInt((S->ClockOffset+S->Elapsed)/ETDay::Period),Minutes/60,Minutes%60,W->IsNight()?TEXT("DAWN AT 06:00"):TEXT("NIGHTFALL AT 19:00")),SW-410,30,W->IsNight()?Amber:Mint,1.0f);
     Text(W->PlaceName(P->GetActorLocation()),SW-410,57,Muted,.85f);
     Text(W->WeatherName()+(W->Sheltered?TEXT(" / UNDER COVER"):TEXT("")),SW-410,79,Mint,.9f);
-    Text(TEXT("M  MAP     F2  GUIDE     B  BUILD     G  BORER     ESC  MENU"),SW-410,103,Bone,.85f);
+    Text(Hint(TEXT("M  MAP     F2  GUIDE     B  BUILD     G  BORER     ESC  MENU"),TEXT("D-Up  MAP     LB  TOOLS / GUIDE     Menu  PAUSE")),SW-410,103,Bone,.85f);
     if(P->SweepHeld) Text(P->SweepArmed?FString::Printf(TEXT("SALVAGE SWEEP  /  %.1f m"),2.5f+6.7f*P->SweepHold):TEXT("Crouch within 2.5 m of loose loot to start a sweep"),32,SH-159,Mint,.92f);
     if(S->StimTime>0) Text(FString::Printf(TEXT("ENDURANCE / %ds"),FMath::CeilToInt(S->StimTime)),32,SH-189,Mint,.85f);
     if(W->Review) Text(TEXT("TEST SESSION / PROGRESS IS NOT SAVED"),32,176,Amber,.85f);
-    Text(FString::Printf(TEXT("LEVEL %d    %d / %d XP    /    K  Skills (%d)"),S->Level,S->XP,S->NextLevelXP(),S->Points),32,SH-96,Mint,1.06f);
+    Text(FString::Printf(TEXT("LEVEL %d    %d / %d XP    /    %s Skills (%d)"),S->Level,S->XP,S->NextLevelXP(),*Hint(TEXT("K"),TEXT("LB /")),S->Points),32,SH-96,Mint,1.06f);
     DrawRect(Muted.CopyWithNewOpacity(.55f),32,SH-74,350,4);
     DrawRect(Amber,32,SH-74,350.f*FMath::Clamp(float(S->XP)/S->NextLevelXP(),0.f,1.f),4);
     if(S->Wake.Body)Text(S->Wake.Body==ETWake::Bug?TEXT("MOLT   /   WATER INDEPENDENT"):TEXT("OVERRIDE   /   CLOSED-CYCLE FRAME"),32,SH-65,Mint,1.12f);
-    else Text(FString::Printf(TEXT("WATER %d%%    %d bottles [H]"),FMath::CeilToInt(S->Hydration),S->Water),32,SH-65,S->Hydration<25?Amber:Mint,1.2f);
+    else Text(FString::Printf(TEXT("WATER %d%%    %d bottles [%s]"),FMath::CeilToInt(S->Hydration),S->Water,*Hint(TEXT("H"),TEXT("D-Right"))),32,SH-65,S->Hydration<25?Amber:Mint,1.2f);
     if(S->Wake.Body!=ETWake::Bug) DrawMedkitIcon(8,SH-40,22);
-    Text(S->Wake.Body==ETWake::Bug?TEXT("Survivor pack sealed   /   Tab to inspect"):FString::Printf(TEXT("WRAPPERS %d / SCRAP %d / MEDS %d [Q]"),S->Gold,S->Scrap,S->Meds),32,SH-36,Muted,1);
+    Text(S->Wake.Body==ETWake::Bug?Hint(TEXT("Survivor pack sealed   /   Tab to inspect"),TEXT("Survivor pack sealed   /   View to inspect")):FString::Printf(TEXT("WRAPPERS %d / SCRAP %d / MEDS %d [%s]"),S->Gold,S->Scrap,S->Meds,*Hint(TEXT("Q"),TEXT("D-Left"))),32,SH-36,Muted,1);
     DrawRect(FLinearColor(.012,.019,.015,.8),20,SH-135,204,29);
     Text(FString::Printf(TEXT("JET %d%%"),FMath::RoundToInt(S->JetFuel)),30,SH-130,P->Jetting?Amber:Mint,.85f);
     DrawRect(Muted.CopyWithNewOpacity(.4f),104,SH-121,105,4);
@@ -202,11 +203,11 @@ void AETHUD::DrawHUD()
         Text(P->FieldFeedback,32,SH-183,Amber,1.02f);
     }
     if(P->LevelNoticeTime>0||P->XPNoticeTime>0) {
-        const FString Earned=P->LevelNoticeTime>0?FString::Printf(TEXT("LEVEL %d    /    K  Spend skill points"),S->Level):FString::Printf(TEXT("+%d survivor XP"),P->LastXPGain);
+        const FString Earned=P->LevelNoticeTime>0?FString::Printf(TEXT("LEVEL %d    /    %s  Spend skill points"),S->Level,*Hint(TEXT("K"),TEXT("LB / Skills"))):FString::Printf(TEXT("+%d survivor XP"),P->LastXPGain);
         Text(Earned,240,SH-161,Amber,1.05f);
     }
     if(!P->Ride()&&P->GetCharacterMovement()->IsFalling()&&!P->Climbing)
-        Text(!P->AirJumpSpent?TEXT("SPACE  /  FREE AIR JUMP"):S->JetFuel<=0?TEXT("LAND TO REFUEL"):TEXT("HOLD SPACE  /  THRUST"),30,SH-155,Mint,.85f);
+        Text(!P->AirJumpSpent?Hint(TEXT("SPACE  /  FREE AIR JUMP"),TEXT("A  /  FREE AIR JUMP")):S->JetFuel<=0?FString(TEXT("LAND TO REFUEL")):Hint(TEXT("HOLD SPACE  /  THRUST"),TEXT("HOLD A  /  THRUST")),30,SH-155,Mint,.85f);
     if(P->Building) {
         const bool Frame=P->BuildPiece<AETConstruction::Core;
         const auto Tier=P->BuildMaterial;
@@ -217,14 +218,14 @@ void AETHUD::DrawHUD()
         if(Frame&&Tier==0&&S->BuildStock) Cost+=FString::Printf(TEXT(" + %d kits"),S->BuildStock);
         if(S->Wake.Body)Cost=TEXT("No material cost");
         Text(Cost,SW-300,SH-73,Bone,.92f);
-        Text(Frame?TEXT("Wheel  piece     C  material     R  rotate"):TEXT("Wheel  machine     R  rotate"),SW-300,SH-52,Mint,.84f);
-        Text(TEXT("LMB place   RMB salvage   T upgrade   B exit"),SW-300,SH-32,Mint,.82f);
+        Text(Frame?Hint(TEXT("Wheel  piece     C  material     R  rotate"),TEXT("Y  piece    LB / material    RB  rotate")):Hint(TEXT("Wheel  machine     R  rotate"),TEXT("Y  machine    RB  rotate")),SW-300,SH-52,Mint,.84f);
+        Text(Hint(TEXT("LMB place   RMB salvage   T upgrade   B exit"),TEXT("RT place   LT salvage   LB upgrade   B exit")),SW-300,SH-32,Mint,.82f);
         Text(P->BuildHint,SW*.5f-105,SH*.5f+27,Bone,.95f);
     } else if(P->Borer)
     {
         Text(S->FurrowHead?TEXT("BORER / IRRIGATION"):S->SquareBorer?TEXT("BORER / SQUARE"):TEXT("BORER / ROUND"),SW-300,SH-90,Amber,1.2f);
-        Text(S->FurrowHead?(P->FurrowStart.IsSet()?TEXT("LMB   Mark outlet"):TEXT("LMB   Mark inlet")):TEXT("LMB  Blast     RMB  Survey"),SW-300,SH-63,Bone,1.05f);
-        Text(TEXT("R shape   V winch   G stow"),SW-300,SH-38,Mint,.95f);
+        Text(S->FurrowHead?Hint(P->FurrowStart.IsSet()?TEXT("LMB  Mark outlet"):TEXT("LMB  Mark inlet"),P->FurrowStart.IsSet()?TEXT("RT  Mark outlet"):TEXT("RT  Mark inlet")):Hint(TEXT("LMB  Blast     RMB  Survey"),TEXT("RT  Blast     LT  Survey")),SW-300,SH-63,Bone,1.05f);
+        Text(Hint(TEXT("R shape   V winch   G stow"),TEXT("RB shape   LB / winch or stow")),SW-300,SH-38,Mint,.95f);
         if(P->Aiming&&P->Panel.IsEmpty()) {
             DrawRect(FLinearColor(.025f,.025f,.018f,.9f),SW*.5f-149,SH*.5f+18,298,28);
             Text(P->SurveyReading,SW*.5f-140,SH*.5f+24,Amber,.95f);
@@ -232,7 +233,7 @@ void AETHUD::DrawHUD()
     }
     else if(P->Ride()) {Text(S->Wake.Seat==ETWake::Car?TEXT("ROADSTER"):TEXT("SURVEY PLANE"),SW-300,SH-91,Amber,1.15f);
         Text(FString::Printf(TEXT("%.0f km/h   /   %s"),P->Ride()->State().Speed*.036f,P->Ride()->State().Started?TEXT("engine on"):TEXT("engine off")),SW-300,SH-64,Bone,1.12f);}
-    else if(S->Wake.Body==ETWake::Bug){Text(TEXT("MOLT / LIVING CLAWS"),SW-300,SH-90,Amber,1.12f);Text(TEXT("LMB strike    G burrow    B grow"),SW-300,SH-60,Bone,1.f);}
+    else if(S->Wake.Body==ETWake::Bug){Text(TEXT("MOLT / LIVING CLAWS"),SW-300,SH-90,Amber,1.12f);Text(Hint(TEXT("LMB strike    G burrow    B grow"),TEXT("RT strike    LB / burrow or grow")),SW-300,SH-60,Bone,1.f);}
     else if(W->Weapons.IsValidIndex(S->Weapon))
     {
         const int32 Rank=P->CurrentRank();
@@ -256,8 +257,8 @@ void AETHUD::DrawHUD()
             const float Angle=FMath::FindDeltaAngleDegrees(float(P->GetControlRotation().Yaw),float(To.Rotation().Yaw));
             Text(FString::Printf(TEXT("NEST  /  %.0f m   %s"),To.Size2D()/100,FMath::Abs(Angle)<10?TEXT("ahead"):Angle>0?TEXT("turn right"):TEXT("turn left")),32,150,Amber,1); break;
         }
-        if(IsValid(P->Focus)) Text((S->DropPositions.Contains(P->Focus->Id)?FString(TEXT("[Hold Ctrl] Sweep  /  ")):FString(TEXT("[E] ")))+P->Focus->Label,SW/2-180,SH/2+51,Bone,1.15f);
-        else if(P->TreeInReach) Text(TEXT("[E] Fell tree   +8 wood"),SW/2-106,SH/2+51,Mint,1.05f);
+        if(IsValid(P->Focus)) Text((S->DropPositions.Contains(P->Focus->Id)?Hint(TEXT("[Hold Ctrl] Sweep  /  "),TEXT("[Hold B] Sweep  /  ")):Hint(TEXT("[E] "),TEXT("[X] ")))+P->Focus->Label,SW/2-180,SH/2+51,Bone,1.15f);
+        else if(P->TreeInReach) Text(Hint(TEXT("[E] Fell tree   +8 wood"),TEXT("[X] Fell tree   +8 wood")),SW/2-106,SH/2+51,Mint,1.05f);
         if(P->EnemyReacquireTime>0&&!W->AtRefuge&&W->IsNight())
             Text(FString::Printf(TEXT("Enemies can attack again in %ds"),FMath::CeilToInt(P->EnemyReacquireTime)),32,SH-163,Amber,1.05f);
         for(auto* RailLine:W->RailLines) {

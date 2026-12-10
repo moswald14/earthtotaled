@@ -31,7 +31,7 @@ if($Scenario -eq 'files'){
 Copy-Item -LiteralPath $fixture -Destination (Join-Path $saved 'archive.fixture')
 $flags=@('-ETArchiveTrial',('-UserDir="'+$profileRoot+'"'),'-windowed','-ForceRes',"-ResX=$Width","-ResY=$Height",'-unattended','-nosplash','-NoScreenMessages')
 if($Offscreen){$flags+='-RenderOffscreen'}
-if($EditorProject){$flags=@(('"'+(Resolve-Path -LiteralPath $EditorProject).Path+'"'),'-game')+$flags}
+if($EditorProject){$flags=@(('"'+(Resolve-Path -LiteralPath $EditorProject).Path+'"'),'-game','-Multiprocess','-NoLiveCoding')+$flags}
 $process=Start-Process -FilePath $exe -ArgumentList $flags -WindowStyle Hidden -PassThru
 if(!$process.WaitForExit(720000)){
     $process.Kill()

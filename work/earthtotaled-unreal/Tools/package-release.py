@@ -162,7 +162,7 @@ Tunnels and depleted veins are saved. Existing tunnels are still accessible.
 The K skill web shows the next XP threshold. Select a perk to inspect it and
 choose Learn perk to spend points. Each survivor level grants one point.
 Two iron ore make one alloy sheet at a workbench. SALT-7 pays 12 candybar
-wrappers for one gold ore. Escape > Display switches between PS1 and native.
+wrappers for one gold ore. Escape > Display switches between clean and dithered PS2 rendering.
 
 WASD move / mouse look / Shift sprint / tap Space to jump / hold Space to jet
 Left mouse fire / right mouse aim / R reload / 1-0 or wheel to select a gun

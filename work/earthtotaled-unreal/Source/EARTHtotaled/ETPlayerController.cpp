@@ -93,6 +93,10 @@ void AETPlayerController::BeginPlay()
 {
     Super::BeginPlay();
     if(!IsLocalController())return;
+    if(const TCHAR* Pad=GetWorld()->URL.GetOption(TEXT("ETPad="),nullptr)){
+        ActiveGamepad=FInputDeviceId::CreateFromInternalId(FCString::Atoi(Pad));
+        bUsingGamepad=true;LastDeviceChange=FPlatformTime::Seconds();
+    }
     StartArchiveTrial();
     bool ValidLayout=GameplayLayout.Num()==UE_ARRAY_COUNT(PadKeys);
     for(int32 Action=0;ValidLayout&&Action<UE_ARRAY_COUNT(PadKeys);++Action)
@@ -194,6 +198,13 @@ bool AETPlayerController::RoutePadEvent(FKey Key,bool Pressed,bool Repeat,FInput
     }
     if(!Repeat){NoteInput(Key,Device);if(Pressed)PadPressed(Key);else PadReleased(Key);}
     return true;
+}
+
+FString AETPlayerController::ControllerTravelOption() const
+{
+    if(!bUsingGamepad)return {};
+    const auto Device=ActiveGamepad.IsValid()?ActiveGamepad:IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+    return FString::Printf(TEXT("?ETPad=%d"),Device.GetInternalId());
 }
 
 FString AETPlayerController::BindingLabel(int32 Action) const
@@ -419,6 +430,7 @@ void AETPlayerController::MapButton(FKey Key)
     else if(Key==EKeys::Gamepad_DPad_Left)P->MapCommand(EKeys::C,Size);
     else if(Key==EKeys::Gamepad_DPad_Right)P->MapCommand(EKeys::R,Size);
     else if(Key==EKeys::Gamepad_DPad_Up)P->MapCommand(EKeys::L,Size);
+    else if(Key==EKeys::Gamepad_RightThumbstick)P->MapCommand(EKeys::H,Size);
     else if(Key==EKeys::Gamepad_DPad_Down)P->HearContext();
 }
 
@@ -464,7 +476,7 @@ void AETPlayerController::OpenControllerHelp()
              "D-pad up opens the map; down opens your journal; left heals; right drinks. "
              "Menus use D-pad or left stick to choose, A to select, B to return, and Y to read. "
              "On the globe, right stick rotates Earth, bumpers change pins, and X selects or frames the center. "
-             "On the map, left stick pans, bumpers zoom, A places a pin, X removes it, and Y centers the map. "
+             "On the map, left stick pans, bumpers zoom, A places a pin, X removes it, Y centers the map, and clicking the right stick opens rail command. "
              "In vehicles, left stick drives or controls throttle and steering; right bumper starts the engine. "
              "In a car, A brakes; hold B and pull left stick back to reverse. In a plane, A climbs and B descends. "
              "X exits when stopped and on the ground."));

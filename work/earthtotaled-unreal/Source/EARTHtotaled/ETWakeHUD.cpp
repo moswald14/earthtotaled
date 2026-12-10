@@ -1,5 +1,6 @@
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETGamepad.h"
 #include "ETWakeVehicle.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -53,16 +54,17 @@ void AETHUD::DrawWake(AETCharacter* P) {
     }
     const float TX=X+W-272*U,TY=Y+14*U;
     const FString Label=P->ShowTranscript?TEXT("Hide transcript"):TEXT("Full transcript");
-    Text(Label+TEXT("   /   F3 replay"),TX,TY+7*U,Mute,.93f*U);
+    Text(Label+ETGamepad::Hint(*P,TEXT("   /   F3 replay"),TEXT("   /   Y replay")),TX,TY+7*U,Mute,.93f*U);
     Choice({TX,TY},{252*U,30*U},TEXT("wake-transcript"),Label);
 }
 void AETHUD::DrawWakeTrail(AETCharacter* P) {
     auto& W=*P->World;const auto& S=W.State->Wake;const float U=FMath::Clamp(FMath::Min(Canvas->SizeX/1300.f,Canvas->SizeY/800.f),.7f,1.4f);
     if(W.WakeFlash>0)DrawRect(FLinearColor(.85,1,.75,FMath::Min(.56f,W.WakeFlash*.17f)),0,0,Canvas->SizeX,Canvas->SizeY);
-    if(!W.State->FreeRoam&&S.Chapter==Missing&&W.State->ArrivalStage==1){Text(TEXT("J   Kit's field journal"),32,136,Mute,.92f);return;}
+    const auto Hint=[P](const TCHAR* Keys,const TCHAR* Pad){return ETGamepad::Hint(*P,Keys,Pad);};
+    if(!W.State->FreeRoam&&S.Chapter==Missing&&W.State->ArrivalStage==1){Text(Hint(TEXT("J   Kit's field journal"),TEXT("D-Down   Kit's field journal")),32,136,Mute,.92f);return;}
     auto XY=Waypoint(W);auto Delta=XY-FVector2D(P->GetActorLocation());double Range=Delta.Size();
     const auto Angle=FMath::FindDeltaAngleDegrees(double(P->GetControlRotation().Yaw),FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X)));
-    FString Guide=FString::Printf(TEXT("%s   %.0f m   %s     /     J  journal   M  atlas"),*Destination(S),Range/100,FMath::Abs(Angle)<10?TEXT("ahead"):Angle>0?TEXT("turn right"):TEXT("turn left"));
+    FString Guide=FString::Printf(TEXT("%s   %.0f m   %s     /     %s"),*Destination(S),Range/100,FMath::Abs(Angle)<10?TEXT("ahead"):Angle>0?TEXT("turn right"):TEXT("turn left"),*Hint(TEXT("J  journal   M  atlas"),TEXT("D-Down  journal   D-Up  atlas")));
     if(!W.State->FreeRoam)Text(Guide,32,133,Signal,.91f);
     if(S.Chapter==Vault&&Range<1500){
         const double T=W.State->Elapsed;DrawRect(Signal.CopyWithNewOpacity(.10f+.08f*FMath::Sin(T*9)),0,0,Canvas->SizeX,4*U);}
@@ -74,13 +76,13 @@ void AETHUD::DrawWakeTrail(AETCharacter* P) {
     }
     FString Help;
     if(auto* V=P->Ride()) {
-        if(V->Type==Car)Help=TEXT("R engine   W accelerate   A/D steer   S brake   Space handbrake   E exit");
+        if(V->Type==Car)Help=Hint(TEXT("R engine   W accelerate   A/D steer   S brake   Space handbrake   E exit"),TEXT("RB engine   LS drive and steer   A brake   X exit"));
         else if(S.Chapter==Flight&&S.Aircraft.Flying&&Range<30000)
-            Help=TEXT("Crown approach   Align with the strip   S to slow early   Ctrl to descend   Land below 68 km/h");
-        else Help=TEXT("R engine   W throttle   A/D turn   Space climb   Ctrl descend   S brake   E exit on ground");
+            Help=Hint(TEXT("Crown approach   Align with the strip   S to slow early   Ctrl to descend   Land below 68 km/h"),TEXT("Crown approach   Align with the strip   Pull LS back to slow   B descend   Land below 68 km/h"));
+        else Help=Hint(TEXT("R engine   W throttle   A/D turn   Space climb   Ctrl descend   S brake   E exit on ground"),TEXT("RB engine   LS throttle and steer   A climb   B descend   X exit on ground"));
     }else if(!IsValid(P->Focus)){
-        for(auto* Parked:{W.WakeCar,W.WakePlane})if(IsValid(Parked)&&Parked->Boardable(*P)){Help=Parked->Type==Car?TEXT("E   Enter roadster"):TEXT("E   Board survey plane");break;}
-        if(Help.IsEmpty())if(auto* N=P->NearbyWake())Help=TEXT("E   ")+N->Label;
+        for(auto* Parked:{W.WakeCar,W.WakePlane})if(IsValid(Parked)&&Parked->Boardable(*P)){Help=Hint(TEXT("E   "),TEXT("X   "))+(Parked->Type==Car?TEXT("Enter roadster"):TEXT("Board survey plane"));break;}
+        if(Help.IsEmpty())if(auto* N=P->NearbyWake())Help=Hint(TEXT("E   "),TEXT("X   "))+N->Label;
     }
     if(!Help.IsEmpty()){
         float TW,TH;GetTextSize(Help,TW,TH,GEngine->GetSmallFont(),U);const float X=(Canvas->SizeX-TW)*.5f,Y=Canvas->SizeY*.73f;

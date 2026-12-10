@@ -1,4 +1,5 @@
 #include "ETCommandUI.h"
+#include "ETGamepad.h"
 #include "ETCityWorks.h"
 #include "ETRoadWatch.h"
 #include "ETConquest.h"
@@ -188,7 +189,7 @@ bool ETCommandUI::Action(AETCharacter& P,const FString& Id)
         const int SiteId=P.CommandSite;
         P.ClosePanel();P.ToggleMap();
         P.MapCenter=Objective(SiteId);P.MapSpan=33000.;
-        P.MapMessage=FString::Printf(TEXT("%s   /   %s      H  Rail command"),Name(SiteId),StateLabel(S,SiteId));
+        P.MapMessage=FString::Printf(TEXT("%s   /   %s      %s"),Name(SiteId),StateLabel(S,SiteId),*ETGamepad::Hint(P,TEXT("H  Rail command"),TEXT("R3  Rail command")));
     }else if(Id==TEXT("rail-report")&&S.Conquest.Won)PlayVictory(P);
     else if(Id==TEXT("rail-continue"))P.ClosePanel();
     return true;
@@ -333,7 +334,7 @@ void ETCommandUI::Draw(AETHUD& H,AETCharacter& P,FVector2D Viewport)
             else B.Label(TEXT("Collect on your visit"),746,437,Amber,1.02f);
         }
         B.Button(TEXT("rail-work-back"),P.WorksFromTown?TEXT("Settlement board"):TEXT("Back to Rail Command"),36,501,258);
-        B.Label(TEXT("Up / Down   Enter   F3"),783,511,Dim,.95f);return;
+        B.Label(ETGamepad::Hint(P,TEXT("Up / Down   Enter   F3"),TEXT("D-pad   A Select   Y Read")),783,511,Dim,.95f);return;
     }
     if(P.Panel==TEXT("rail-victory")){
         B.Label(TEXT("SHELTER 09   /   NETWORK BROADCAST"),54,48,Green,1.18f);
@@ -342,7 +343,7 @@ void ETCommandUI::Draw(AETHUD& H,AETCharacter& P,FVector2D Viewport)
         B.Label(TEXT("Tell every shelter. We won our world back."),58,324,Green,1.65f);
         B.Label(TEXT("Mara Venn   /   open channel"),58,367,Dim,1.f);
         B.Button(TEXT("rail-continue"),TEXT("Continue in the reclaimed world"),58,463,420,true);
-        B.Label(TEXT("F3  Replay broadcast"),552,473,Dim,1.f);return;
+        B.Label(ETGamepad::Hint(P,TEXT("F3  Replay broadcast"),TEXT("Y  Replay broadcast")),552,473,Dim,1.f);return;
     }
     B.Label(TEXT("Rail command"),24,15,Paper,2.45f);
     B.Label(Phase(S),27,61,Green,1.12f);
@@ -398,7 +399,7 @@ void ETCommandUI::Draw(AETHUD& H,AETCharacter& P,FVector2D Viewport)
     else B.Label(TEXT("Squad camera at human cities"),221,516,Dim,.82f);
     B.Button(TEXT("rail-kit"),TEXT("Kit's field report"),438,505,170);
     B.Button(TEXT("rail-continue"),TEXT("Return to field"),620,505,160);
-    B.Label(TEXT("Up / Down   Enter   F3"),798,514,Dim,.95f);
+    B.Label(ETGamepad::Hint(P,TEXT("Up / Down   Enter   F3"),TEXT("D-pad   A Select   Y Read")),798,514,Dim,.95f);
 }
 void ETCommandUI::Victory(AETCharacter& P)
 {
