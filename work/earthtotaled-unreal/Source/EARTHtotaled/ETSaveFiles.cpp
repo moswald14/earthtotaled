@@ -41,6 +41,8 @@ namespace
         if(S.ArchiveName.Len()>36) return false;
         for(TCHAR C:S.ArchiveName) if(C<TEXT(' ')||C==127) return false;
         if(S.HasArchiveLocation&&!ETTitle::Valid({S.ArchiveLatitude,S.ArchiveLongitude})) return false;
+        if(S.WatershedEdition<0||S.WatershedEdition>1||S.WatershedWatch<0||S.WatershedWatch>3||S.GraphicsPreset<0||S.GraphicsPreset>2||S.ShadowTier<0||S.ShadowTier>2||S.RockFractures.Num()>600000)return false;
+        if(S.FrameLimit!=0&&S.FrameLimit!=30&&S.FrameLimit!=60)return false;
         if(S.FieldPractice<0||S.FieldPractice>5)return false;
         if(S.LookSensitivity<25||S.LookSensitivity>200||S.SightSensitivity<25||S.SightSensitivity>150)return false;
         if(S.Furrows.Num()>4096||S.Run.Type<0||S.Run.Type>3||S.Run.Serial<0||S.Run.Serial>=MAX_int32||S.Run.Remaining.Num()>3||

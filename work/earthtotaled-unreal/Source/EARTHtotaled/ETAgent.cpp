@@ -189,7 +189,8 @@ void AETAgent::Tick(float D)
         if(PlayerAggro<=0)AttackTime=FMath::Max(AttackTime,.55f);
         PlayerAggro=FMath::Max(PlayerAggro,4.f);
     }
-    const bool Hostile=Intercept||(!Truce&&!World->AtRefuge&&(Night||Kind==TEXT("walker")||ETCombat::HostileInDaylight(*this)));
+    const bool GateWalker=World->State->WatershedWatch==1&&Id.StartsWith(TEXT("watershed-watch-"));
+    const bool Hostile=GateWalker||Intercept||(!Truce&&!World->AtRefuge&&(Night||Kind==TEXT("walker")||ETCombat::HostileInDaylight(*this)));
     const bool FocusPlayer=Hostile&&Ready&&(PlayerAggro>0||PlayerD2<FMath::Square(600.));
     AETAgent* Enemy=Siege||Kind==TEXT("walker")||FocusPlayer?nullptr:FindRival(D);
     if(Enemy&&Hostile&&Ready&&PlayerD2<FMath::Square(3800.)&&PlayerD2<FVector::DistSquared(GetActorLocation(),Enemy->GetActorLocation())*.64&&SeesSurvivor(*this,*Player))

@@ -113,6 +113,7 @@ double AETWorld::Landscape(double X,double Y) const
         const double Spur=ETMath::Noise((X-Fold)/3870.,(Y+Fold)/5720.,Seed+839u);
         Relief=ETMath::Relief(X+Fold,Y-Fold*.73,Seed)+155.*Spur;
     } else Relief=ETMath::Relief(X,Y,Seed);
-    return Old+CityEdge*Blend*(Relief-DryDepth(X,Y));
+    const double Ground=Old+CityEdge*Blend*(Relief-DryDepth(X,Y));
+    return Watershed.Ground({X,Y},Ground).Height;
 }
 

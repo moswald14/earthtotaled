@@ -100,7 +100,10 @@ void AETCharacter::FinishArrival()
     if(FlightAudio){FlightAudio->Stop();FlightAudio=nullptr;}
     if(FlightCamera){FlightCamera->Destroy();FlightCamera=nullptr;}
     Panel=TEXT("handoff");ClosePanel();
-    if(S.FreeRoam){
+    if(World->Watershed.Active()&&S.WatershedWatch==0){
+        S.WatershedWatch=1;World->Say(TEXT("I am going to require a gun / defend Shelter 09 from three Drained"));
+        World->QueueWords(TEXT("Nora"),TEXT("Drained at the south gate. Clear the street, then bring the train back online."));World->Save();
+    }else if(S.FreeRoam){
         World->Say(TEXT("Drifter .44 ready   /   E to salvage or fell a tree   /   K skills   F3 listen"));
         World->Speak(TEXT("wakefieldstart"));
     }else {

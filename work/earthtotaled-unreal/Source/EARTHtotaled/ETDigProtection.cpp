@@ -11,6 +11,7 @@ const TCHAR* UETGeology::DigRestriction(const FBox2D& Area,bool ShallowField) co
 {
     const FVector2D Center=Area.GetCenter();
     const bool Lot=ShallowField&&World->FarmSite(Center);
+    if(World->Watershed.StructureAt(Center,Area.GetExtent().Size()))return TEXT("Protected watershed road or town foundation");
     if(Lot)for(const auto& Foundation:World->ShelterBuildings)if(Area.Intersect(Foundation))return TEXT("Protected Shelter 09 foundation");
     if(!Lot&&ETWake::Reserved(World->State->Wake,Center,Area.GetExtent().Size()))return TEXT("Protected wildlife or airfield ground");
     const FVector2D Town(World->CityCenter(Center.X,Center.Y));
@@ -25,10 +26,10 @@ const TCHAR* UETGeology::DigRestriction(const FBox2D& Area,bool ShallowField) co
     for(int Line=0;Line<ETRing::Services;++Line) {
         const bool Straight=ETRing::Shuttle(Line);
         if(Straight) {
-            if(!Area.ExpandBy(PierFoot).Intersect(FBox2D(ETRing::Dock(Line,0),ETRing::Dock(Line,1)))) continue;
+            if(!Area.ExpandBy(PierFoot+(ShapeSeed<0?50000.:0.)).Intersect(FBox2D(ETRing::Dock(Line,0),ETRing::Dock(Line,1)))) continue;
         } else {
             const auto Origin=ETRing::Center+(Line==ETRing::East?ETRing::EastOffset():FVector2D::ZeroVector);
-            if(FMath::Abs(FVector2D::Distance(Center,Origin)-ETRing::Radius)>Area.GetExtent().Size()+PierFoot+(ShapeSeed?ETRing::MaxDeviation:0.)) continue;
+            if(FMath::Abs(FVector2D::Distance(Center,Origin)-ETRing::Radius)>Area.GetExtent().Size()+PierFoot+(ShapeSeed<0?65000.:ShapeSeed?ETRing::MaxDeviation:0.)) continue;
         }
         const int End=ETRing::SpanCount(Line)+(Straight?1:0);
         for(int I=0;I<End;I+=2) {

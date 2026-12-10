@@ -1,5 +1,6 @@
 #include "ETRingLine.h"
 #include "ETGame.h"
+#include "Engine/DamageEvents.h"
 #include "HAL/FileManager.h"
 #include "Components/BoxComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -10,6 +11,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+void ETRecordFrame(double WallMs,bool Finish);
+
 // Called only in an explicitly isolated packaged test run. The entire lap uses normal based movement.
 void AETRingLine::TestRide(AETCharacter& P)
 {
@@ -19,12 +22,19 @@ void AETRingLine::TestRide(AETCharacter& P)
     static bool Airborne=false,Saved=false,JumpedAtSpeed=false,StationPhoto=false;
     static FString Report;
     const double Now=FPlatformTime::Seconds();
+    static const bool Measure=FParse::Param(FCommandLine::Get(),TEXT("ETRailTiming"));
+    static double PreviousFrame=0.;
+    if(Measure&&(Stage==3||Stage==6)){
+        if(PreviousFrame>0.)ETRecordFrame((Now-PreviousFrame)*1000.,false);
+        PreviousFrame=Now;
+    }
     const auto Folder=FPaths::ProjectSavedDir();
     auto Log=[&](const FString& S) {
         Report+=S+TEXT("\n");
         FFileHelper::SaveStringToFile(Report,*(Folder/TEXT("ring-ride.txt")));
     };
     auto Finish=[&](bool OK,const FString& S) {
+        if(Measure&&PreviousFrame>0.)ETRecordFrame(0.,true);
         Log((OK?FString(TEXT("PASS ")):FString(TEXT("FAIL ")))+S);
         FPlatformMisc::RequestExitWithStatus(true,OK?0:1);
     };
@@ -62,8 +72,19 @@ void AETRingLine::TestRide(AETCharacter& P)
         if(!P.Panel.IsEmpty()) P.ClosePanel();
         P.TestInvincible=true;
         Zone->WeatherOverride=ETClimate::Clear;
-        auto StartPoint=Home.TransformPosition(FVector(0,615,-3600))+FVector(0,0,104);
+        // This test starts through the same south-gate and breaker handoff as a fresh survivor.
+        if(Zone->State->WatershedWatch==1){
+            ETWatershed::UpdateOpening(*Zone);
+            for(int I=0;I<3;++I){
+                const auto Key=FString::Printf(TEXT("watershed-watch-%d"),I);
+                if(auto* A=Zone->LiveThreats.FindRef(Key);IsValid(A))A->TakeDamage(450,FDamageEvent(),P.Controller,&P);
+            }
+            ETWatershed::UpdateOpening(*Zone);
+            return;
+        }
+        const auto StartPoint=StreetLift(0)+FVector(0,0,98);
         P.SetActorLocation(StartPoint,false,nullptr,ETeleportType::TeleportPhysics);
+        if(Zone->State->WatershedWatch==2){P.Interact();return;}
         Zone->State->RingClock=ETRing::Schedule().Arrival[1]; PositionCar(Zone->State->RingClock);
         P.Interact();
         if(Home.InverseTransformPosition(P.GetActorLocation()).Z<0) {

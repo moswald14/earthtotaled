@@ -139,6 +139,14 @@ void UETGeology::Rebuild(AETRegion& R,FIntVector Key)
             }
         }
         Mesh->CreateMeshSection_LinearColor(I,S.Vertices,S.Indices,S.Normals,S.UV,Colors,{},true);
-        Mesh->SetMaterial(I,World->Material(Names[I]));
+        const FVector2D Mid(Origin.X+Span*.5,Origin.Y+Span*.5);
+        const double Depth=-(Key.Z+.5)*Span;
+        const TCHAR* Finish=Names[I];
+        if(I==1&&World->Watershed.Underground(Mid)){
+            if(World->Watershed.Hot(Mid,Depth))Finish=TEXT("AmberCap");
+            else if(Depth>7400.)Finish=TEXT("DarkMetal");
+            else if(Depth>3300.)Finish=TEXT("Concrete");
+        }
+        Mesh->SetMaterial(I,World->Material(Finish));
     }
 }

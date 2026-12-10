@@ -1,4 +1,5 @@
 #include "ETNature.h"
+#include "ETRing.h"
 #include "ETCityscape.h"
 #include "ETGame.h"
 #include "ETGeology.h"
@@ -11,6 +12,7 @@
 void UETSave::SeedNewWorld(bool RepeatableTest,int32 PreviousSeed)
 {
     NaturalWorld=true;
+    WatershedEdition=1;FrameLimit=60;
     const TCHAR* Args=FCommandLine::Get();
     int32 TestSeed=0;
     const bool IsWorldTrial=FCString::Strifind(Args,TEXT("-ETWakeTest="))||FParse::Param(Args,TEXT("ETRingRide"));
@@ -60,7 +62,7 @@ void AETRegion::PrepareClearings()
 }
 bool AETRegion::InFloraClearing(FVector2D XY,double Margin) const
 {
-    if(ETCityscape::OnCivicGround(XY,World->State->Seed,World->State->RailSeed(),Margin+150.))return true;
+    if(World->Watershed.Clear(XY,Margin)||ETRing::NearWatershedTrack(XY,540.+Margin,World->State->RailSeed())||ETCityscape::OnCivicGround(XY,World->State->Seed,World->State->RailSeed(),Margin+150.))return true;
     for(const auto& C:FloraClearings) if(FVector2D::DistSquared(XY,FVector2D(C.Center))<FMath::Square(C.W+Margin))return true;
     return false;
 }

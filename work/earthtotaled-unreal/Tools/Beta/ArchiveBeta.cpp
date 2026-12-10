@@ -7,6 +7,11 @@
 #include <stdexcept>
 
 namespace fs = std::filesystem;
+#ifdef ET_FIRST_WATERSHED
+static constexpr wchar_t ProfileDirectory[] = L"EARTHtotaled-FirstWatershedBeta";
+#else
+static constexpr wchar_t ProfileDirectory[] = L"EARTHtotaled-WorldArchiveBeta";
+#endif
 
 static void PrepareProfile(const fs::path& stable, const fs::path& profile)
 {
@@ -53,7 +58,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &known))) return 3;
         const fs::path local(known);
         CoTaskMemFree(known);
-        const fs::path profile = local / L"EARTHtotaled-WorldArchiveBeta" / L"Profile";
+        const fs::path profile = local / ProfileDirectory / L"Profile";
         PrepareProfile(local / L"EARTHtotaled" / L"Saved" / L"SaveGames", profile);
         std::wstring command = L"\"" + game.wstring() + L"\" -fullscreen -UserDir=\"" + profile.wstring() + L"\"";
         STARTUPINFOW startup{};

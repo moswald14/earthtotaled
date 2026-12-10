@@ -12,6 +12,7 @@
 #include "ETFieldState.h"
 #include "ETConquest.h"
 #include "ETTitleState.h"
+#include "ETWatershed.h"
 #include "ETGame.generated.h"
 
 class UCameraComponent;
@@ -148,7 +149,10 @@ public:
     // Absent in older slots. Their harvest IDs, mine coordinates and rail geometry use the original layout.
     UPROPERTY() bool NaturalWorld=false;
     void SeedNewWorld(bool RepeatableTest=false,int32 PreviousSeed=0);
-    int32 RailSeed() const {return NaturalWorld?Seed:0;}
+    UPROPERTY() int32 WatershedEdition=0;
+    UPROPERTY() int32 WatershedWatch=0;
+    UPROPERTY() TMap<FIntVector,int32> RockFractures;
+    int32 RailSeed() const {return WatershedEdition==1?-FMath::Max(1,Seed):(NaturalWorld?Seed:0);}
     UPROPERTY() FVector Position=FVector(0,-1500,110);
     UPROPERTY() FRotator View=FRotator(0,90,0);
     UPROPERTY() float Health=100;
@@ -212,6 +216,9 @@ public:
     UPROPERTY() float StimTime=0;
     UPROPERTY() int32 ViewDistance=500;
     UPROPERTY() int32 RenderScale=100;
+    UPROPERTY() int32 GraphicsPreset=1;
+    UPROPERTY() int32 ShadowTier=1;
+    UPROPERTY() int32 FrameLimit=0;
     UPROPERTY() bool HasRingDisplay=false;
     UPROPERTY() double RingClock=0;
     UPROPERTY() double EastRingClock=0;
@@ -572,6 +579,9 @@ public:
     bool PreparingWords=false;
     TArray<TPair<FString,FString>> SpeechQueue;
     void PlaySpokenSound(USoundBase* Clip);
+    ETWatershed::FPlan Watershed;
+    float WatershedWatchClock=0;
+    UPROPERTY() TArray<UStaticMeshComponent*> DistantSilhouettes;
     void StreamAround(FVector Position, bool Preload=false);
     double RegionDistance(FIntPoint Coord, FVector Position) const;
     void UpdateVisibility(FVector Position);

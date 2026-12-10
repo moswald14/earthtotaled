@@ -79,7 +79,10 @@ namespace ETRing
     };
     inline const FTimetable& Schedule() {static const FTimetable T;return T;}
     constexpr double MaxDeviation=19000.;
+    FVector2D WatershedTrack(int Line,double Param,int32 Seed);
+    bool NearWatershedTrack(FVector2D P,double Margin,int32 Seed);
     inline FVector2D Track(int Line,double Param,int32 ShapeSeed=0) {
+        if(ShapeSeed<0)return WatershedTrack(Line,Param,-ShapeSeed);
         if(Shuttle(Line)) return FMath::Lerp(Dock(Line,0),Dock(Line,1),FMath::Clamp(Param,0.,1.));
         const auto Origin=Center+(Line==East?EastOffset():FVector2D::ZeroVector);
         if(!ShapeSeed) return Origin+Radial(Param)*Radius;

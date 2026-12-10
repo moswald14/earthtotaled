@@ -126,6 +126,15 @@ void UETGeology::Initialize(AETWorld* InWorld)
     AddCavity({FVector(3040,-2750,-565),FVector(3570,-2750,-805),410},Dirty);
     AddCavity({FVector(3250,-2780,-810),FVector(3490,-3500,-930),220},Dirty);
     }
+    if(World->Watershed.Active()){
+        const auto& P=World->Watershed;const auto M=P.Place(ETWatershed::Gallery);
+        auto Chamber=[&](double X,double Y,double Z){return FVector(M+P.Forward*X+P.Right*Y,Z);};
+        AddCavity({Chamber(-125,0,200),Chamber(1750,0,-480),240},Dirty);
+        AddCavity({Chamber(1750,0,-480),Chamber(2580,150,-680),347},Dirty);
+        AddCavity({Chamber(2240,80,-560),Chamber(3280,-420,-855),218},Dirty);
+        const auto Hot=P.XY(70700.,3700.*FMath::Sin(70700./15800.+P.Exposure));
+        AddCavity({FVector(Hot,-9250),FVector(Hot+P.Forward*1800.,-9750.),465},Dirty);
+    }
     for(int Side=0;Side<4;++Side) if(World->State->TrenchSides&(1<<Side)) IndexTrench(Side,Dirty);
     for(const auto& L:World->State->Furrows) IndexFurrow(L,Dirty);
     for(FIntVector Cut:World->State->BoreCuts) IndexCut(Cut,Dirty,false,true);
@@ -310,6 +319,22 @@ bool UETGeology::Blast(const FHitResult& Hit,FString& Reward,bool Square,bool Re
     if(Square) Center.Z-=World->SurfaceHeight(Center.X,Center.Y);
     TSet<FIntVector> Dirty;
     int32 Gold=0,Iron=0;
+    if(World->Watershed.Underground(XY)){
+        const double Depth=-Center.Z;
+        if(Depth+PulseRadius>=14500.){Reward=TEXT("Bedrock / the cutter cannot penetrate");return false;}
+        const int Passes=Depth>7400.?3:Depth>3300.?2:1;
+        const FIntVector Face(FMath::FloorToInt(Center.X/400.),FMath::FloorToInt(Center.Y/400.),FMath::FloorToInt(Center.Z/400.));
+        if(Passes>1){
+            auto& Cracks=World->State->RockFractures.FindOrAdd(Face);++Cracks;
+            if(Cracks<Passes){Reward=FString::Printf(TEXT("%s / fracture %d of %d"),Passes==3?TEXT("Basalt"):TEXT("Limestone"),Cracks,Passes);return false;}
+        }
+        for(int I=0;Recover&&I<3;++I){
+            const auto Id=FString::Printf(TEXT("watershed-aquifer-%d"),I);
+            if(!World->State->Consumed.Contains(Id)&&FVector::Dist(Center,World->Watershed.Pocket(I))<PulseRadius+110.){
+                World->State->Consumed.Add(Id);World->State->Water+=3+I;Reward=FString::Printf(TEXT("Sealed aquifer / +%d water"),3+I);World->Sound(TEXT("Pickup"),.6f);break;
+            }
+        }
+    }
     const FVector Reach=Square?BoxHalf+FVector(Step):FVector(PulseRadius);
     for(const FVein& V:Veins(FBox(Center-Reach,Center+Reach))) {
         // Breaking the core yields once. Grazing a deposit first exposes its coloured face.
@@ -327,7 +352,7 @@ bool UETGeology::Blast(const FHitResult& Hit,FString& Reward,bool Square,bool Re
     (Square?World->State->SquareCuts:World->State->BoreCuts).Add(Cut);
     IndexCut(Cut,Dirty,Square);
     const FBox Detached=BreakDetachedRock(Center,Reach,Dirty);
-    if(Gold) {World->State->Inventory.FindOrAdd(TEXT("goldore"))+=Gold; Reward=FString::Printf(TEXT("+%d gold ore"),Gold);}
+    if(Gold) {World->State->Inventory.FindOrAdd(TEXT("goldore"))+=Gold; if(!Reward.IsEmpty())Reward+=TEXT("  /  ");Reward+=FString::Printf(TEXT("+%d gold ore"),Gold);}
     if(Iron) {
         World->State->Inventory.FindOrAdd(TEXT("ironore"))+=Iron;
         if(!Reward.IsEmpty()) Reward+=TEXT("  /  ");
@@ -365,6 +390,14 @@ FString UETGeology::Survey(FVector Eye,FVector Forward) const
 {
     FVector Local=Eye;
     Local.Z-=World->SurfaceHeight(Eye.X,Eye.Y);
+    if(World->Watershed.Underground(FVector2D(Eye))){
+        if(World->Watershed.Hot(FVector2D(Eye),-Local.Z+650.))return TEXT("THERMAL FAULT / extreme heat below");
+        for(int I=0;I<3;++I){
+            const auto D=World->Watershed.Pocket(I)-Local;
+            if(D.SizeSquared()<FMath::Square(3600.)&&(D.GetSafeNormal()|Forward)>.48&&!World->State->Consumed.Contains(FString::Printf(TEXT("watershed-aquifer-%d"),I)))
+                return FString::Printf(TEXT("SEALED WATER / %.1f m / %s"),D.Size()*.01,D.Z<0?TEXT("below"):TEXT("above"));
+        }
+    }
     const FVector Extent(2300);
     double Best=1.e10; FVein Target{}; FVector Offset{};
     for(const FVein& V:Veins(FBox(Local-Extent,Local+Extent))) {

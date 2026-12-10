@@ -52,7 +52,7 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
     const int Spans=ETRing::SpanCount(Service),Samples=Spans+(Straight?1:0);
     const double Step=ETRing::StepSize(Service);
     AtlasPath.Reset();
-    if(!Straight) for(int I=0;I<=Spans;I+=2) AtlasPath.Add(ETRing::Track(Service,I*Step,RouteSeed));
+    if(!Straight||RouteSeed<0) for(int I=0;I<=Spans;I+=2) AtlasPath.Add(ETRing::Track(Service,I*Step,RouteSeed));
     Sled->SetStaticMesh(RailMesh(TEXT("Sled")));
     Guide->SetStaticMesh(RailMesh(TEXT("Guide")));
     Piers->SetStaticMesh(RailMesh(TEXT("Pier")));
@@ -63,7 +63,33 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
         const FVector2D P=ETRing::Track(Service,I*Step,RouteSeed);
         Ground.Add(Zone->Height(P.X,P.Y));
     }
-    if(Straight) {
+    if(RouteSeed<0) {
+        TArray<double> Support=Ground;
+        for(int I=0;I<Spans;++I){
+            const int Next=Straight?I+1:(I+1)%Spans;
+            for(double T:{.25,.5,.75}){
+                const auto XY=ETRing::Track(Service,(I+T)*Step,RouteSeed);
+                const double Crest=Zone->Height(XY.X,XY.Y)-160.;
+                Support[I]=FMath::Max(Support[I],Crest);Support[Next]=FMath::Max(Support[Next],Crest);
+            }
+        }
+        TArray<FVector> Stops;
+        for(int Station=0;Station<ETRing::StopCount(Service);++Station){
+            const auto XY=ETRing::Dock(Service,Station);
+            Stops.Emplace(XY,Zone->Height(XY.X,XY.Y)+320.);
+        }
+        for(int I=0;I<Samples;++I){
+            double Bed=Support[I];
+            for(int J=-12;J<=12;++J){const int K=Straight?FMath::Clamp(I+J,0,Samples-1):(I+J+Spans)%Spans;Bed=FMath::Max(Bed,Support[K]-FMath::Abs(J)*130.);}
+            double Elevation=Bed+520.;
+            const auto XY=ETRing::Track(Service,I*Step,RouteSeed);
+            for(const auto& Stop:Stops){
+                const double D=(XY-FVector2D(Stop)).Size();
+                if(D<10800.)Elevation=FMath::Lerp(Stop.Z,Elevation,FMath::SmoothStep(1150.,10800.,D));
+            }
+            Heights[I]=FMath::Max(Support[I]+320.,Elevation);
+        }
+    } else if(Straight) {
         // An express span keeps one grade between terminals, high enough for the tallest crossing.
         double Clearance=3600.;
         for(int I=0;I<Samples;++I) {
@@ -107,7 +133,9 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
         Building->RegisterComponent();
         auto* Sign=NewObject<UTextRenderComponent>(this);
         Sign->SetupAttachment(Building);
-        Sign->SetRelativeLocation(FVector(0,790,195));
+        const double SignScale=RouteSeed<0?1./FMath::Max(.08,Pose.GetScale3D().Z):1.;
+        Sign->SetRelativeLocation(FVector(0,790,195*SignScale));
+        Sign->SetRelativeScale3D(FVector(1,1,SignScale));
         Sign->SetRelativeRotation(FRotator(0,-90,0));
         Sign->SetHorizontalAlignment(EHTA_Center);
         Sign->SetVerticalAlignment(EVRTA_TextCenter);
@@ -187,6 +215,7 @@ void AETRingLine::Tick(float Delta)
     Super::Tick(Delta);
     if(!Zone||!Zone->State||Delta<=0) return;
     double& Time=Clock();
+    if(Service==ETRing::West&&(Zone->State->WatershedWatch==1||Zone->State->WatershedWatch==2)){if(Time!=0){Time=0;PositionCar(Time);}return;}
     Time=FMath::Fmod(Time+Delta,ETRing::Period(Service));
     PositionCar(Time,Delta);
 }
@@ -202,7 +231,7 @@ double& AETRingLine::Clock() const
 }
 FVector2D AETRingLine::TravelDirection() const
 {
-    if(ETRing::Shuttle(Service)) return FVector2D(Phase.Direction,0);
+    if(ETRing::Shuttle(Service))return (ETRing::Track(Service,Phase.Angle+.004,RouteSeed)-ETRing::Track(Service,Phase.Angle-.004,RouteSeed)).GetSafeNormal()*Phase.Direction;
     const double Half=ETRing::StepSize(Service)*.5;
     return (ETRing::Track(Service,Phase.Angle+Half,RouteSeed)-ETRing::Track(Service,Phase.Angle-Half,RouteSeed)).GetSafeNormal();
 }
@@ -242,7 +271,8 @@ int AETRingLine::BoardingArea(const AETCharacter& P,bool& Street) const
         const FVector L=Platform(I).InverseTransformPosition(P.GetActorLocation());
         if(FMath::Abs(L.X)>1225||L.Y<315||L.Y>1660) continue;
         Street=L.Z<-3230&&L.Z>-3720;
-        if(Street||(L.Z>10&&L.Z<320)) return I;
+        const double AbovePlatform=RouteSeed<0?Here.Z-Platform(I).GetLocation().Z:L.Z;
+        if(Street||(AbovePlatform>10&&AbovePlatform<320)) return I;
     }
     return INDEX_NONE;
 }
@@ -258,6 +288,8 @@ FString AETRingLine::Prompt(const AETCharacter& P) const
     bool Street=false; const int I=BoardingArea(P,Street);
     if(I==INDEX_NONE) return {};
     const FString Use=ETGamepad::Hint(P,TEXT("[E]"),TEXT("[X]"));
+    if(Service==ETRing::West&&I==0&&Zone->State->WatershedWatch==2)return Use+TEXT(" Reset West Ring breaker");
+    if(Service==ETRing::West&&I==0&&Zone->State->WatershedWatch==1)return TEXT("West Ring offline / clear the south gate");
     if(Street) {
         const int City=ETRing::CityAt(Service,I),Link=ETRing::Connection(City);
         if(Link!=INDEX_NONE) {
@@ -277,6 +309,7 @@ bool AETRingLine::UseStation(AETCharacter& P)
     if(Riding(P)) return false;
     bool Street=false; const int I=BoardingArea(P,Street);
     if(I==INDEX_NONE) return false;
+    if(Service==ETRing::West&&I==0&&ETWatershed::RepairRail(*Zone))return true;
     if(Street) {
         const FVector Top=Platform(I).TransformPosition(FVector(0,615,0))+FVector(0,0,P.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+4);
         if(P.TeleportTo(Top,P.GetActorRotation())) P.GetCharacterMovement()->StopMovementImmediately();

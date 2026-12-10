@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$GameRoot,[Parameter(Mandatory)][string]$QaRoot,
-    [ValidateRange(0,2147483647)][int]$WorldSeed=0)
+    [ValidateRange(0,2147483647)][int]$WorldSeed=0,[switch]$Offscreen,[switch]$ProfileTiming)
 $ErrorActionPreference='Stop'
 $exe=(Resolve-Path (Join-Path $GameRoot 'EARTHtotaled/Binaries/Win64/EARTHtotaled-Win64-Shipping.exe')).Path
 $qa=[IO.Path]::GetFullPath($QaRoot)
@@ -7,6 +7,8 @@ if(Test-Path -LiteralPath $qa){throw 'Choose a fresh test folder for the rail su
 [IO.Directory]::CreateDirectory((Join-Path $qa 'Saved')) | Out-Null
 $flags=@('-ETRingRide','-unattended','-windowed','-ResX=1600','-ResY=900','-nosound',('-UserDir="'+$qa+'"'))
 if($WorldSeed){$flags+="-ETTestWorldSeed=$WorldSeed"}
+if($Offscreen){$flags+='-RenderOffscreen'}
+if($ProfileTiming){$flags+='-ETRailTiming'}
 function Run([string[]]$Options,[int]$Limit) {
     $game=Start-Process -FilePath $exe -ArgumentList ($Options+$flags) -WindowStyle Hidden -PassThru
     if(!$game.WaitForExit($Limit*1000)){ $game.Kill(); throw 'Rail ride exceeded its time limit.' }

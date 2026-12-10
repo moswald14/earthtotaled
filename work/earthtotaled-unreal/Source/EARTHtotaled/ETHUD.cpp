@@ -153,7 +153,13 @@ void AETHUD::DrawHUD()
         }
         return;
     }
-    if(P->Panel.IsEmpty()&&!S->FreeRoam&&S->ArrivalStage==1) {
+    FVector GatePosition;FString GateLabel;
+    const bool Gate=ETWatershed::WatchTarget(*W,P->GetActorLocation(),GatePosition,GateLabel);
+    if(Gate&&P->Panel.IsEmpty()){
+        const auto Pixel=Project(GatePosition+FVector(0,0,132),true);
+        if(Pixel.Z>0&&Pixel.X>45&&Pixel.X<SW-140&&Pixel.Y>130&&Pixel.Y<SH-130)Text(GateLabel,Pixel.X-55,Pixel.Y,Amber,.93f);
+    }
+    if(!Gate&&P->Panel.IsEmpty()&&!S->FreeRoam&&S->ArrivalStage==1) {
         int Side=ETLandfall::NextBank(S->TrenchSides);
         if(Side>=0) {const auto XY=ETLandfall::Stake(Side);const FVector Goal(XY,W->SurfaceHeight(XY.X,XY.Y)+155);
             const auto Pixel=Project(Goal,true);
@@ -169,8 +175,9 @@ void AETHUD::DrawHUD()
     Text(TEXT("EARTHtotaled"),32,24,Bone,1.8f); Text(TEXT("THE LAST SIGNAL"),34,52,Muted,.9f);
     const auto Hint=[P](const TCHAR* Keys,const TCHAR* Pad){return ETGamepad::Hint(*P,Keys,Pad);};
     const bool Campaign=S->Wake.Chapter!=ETWake::Missing||S->ArrivalStage!=1;
-    const bool RailLead=ETCommandUI::FieldHUD(*this,*P);
-    if(!RailLead&&S->FreeRoam){
+    const bool RailLead=!Gate&&ETCommandUI::FieldHUD(*this,*P);
+    if(Gate){Text(TEXT("SHELTER 09 / FIRST DEPARTURE"),32,83,Mint,1.1f);Text(GateLabel+FString::Printf(TEXT("   %.0f m"),FVector::Dist(GatePosition,P->GetActorLocation())*.01),32,105,Bone,1.01f);}
+    else if(!RailLead&&S->FreeRoam){
         Text(TEXT("FREE ROAM"),32,83,Mint,1.1f);
         if(S->FieldPractice<5)Text(FString::Printf(TEXT("Field practice   %d / %d    %s"),S->FieldPractice,S->FieldPractice<2?2:5,*Hint(TEXT("K skills    F3 listen"),TEXT("LB / Skills or Read aloud"))),32,105,Bone,1.01f);
         else Text(Hint(TEXT("K skills    J journal    F3 listen"),TEXT("LB / Skills    D-Down journal")),32,105,Muted,.94f);
@@ -338,6 +345,17 @@ void AETHUD::DrawHUD()
                 Button(TEXT("plate"),TEXT("Upgrade armor"),X+Col+12,BY,Col); Button(TEXT("hunt"),TEXT("Trace Bug nest"),X+2*(Col+12),BY,Col);
             } else if(B&&B->Piece==AETConstruction::Miner) Button(TEXT("hopper"),TEXT("Collect hopper"),X+Col+12,BY,Col);
         }
+        if(P->Panel==TEXT("graphics")){
+            const float Y0=Y+SH*.22f;
+            const TCHAR* Presets[]={TEXT("Low"),TEXT("Balanced"),TEXT("Detailed")};
+            const TCHAR* ShadowNames[]={TEXT("Off"),TEXT("Soft"),TEXT("High")};
+            Button(TEXT("preset"),FString(TEXT("Preset / "))+Presets[FMath::Clamp(S->GraphicsPreset,0,2)],X,Y0,315);
+            Button(TEXT("render"),FString::Printf(TEXT("Render resolution / %d%%"),S->RenderScale),X,Y0+44,315);
+            Button(TEXT("view"),FString::Printf(TEXT("View distance / %d m"),S->ViewDistance),X,Y0+88,315);
+            Button(TEXT("shadows"),FString(TEXT("Shadows / "))+ShadowNames[FMath::Clamp(S->ShadowTier,0,2)],X,Y0+132,315);
+            Button(TEXT("framerate"),S->FrameLimit?FString::Printf(TEXT("Frame limit / %d FPS"),S->FrameLimit):TEXT("Frame limit / Uncapped"),X,Y0+176,315);
+            Button(TEXT("display-back"),TEXT("Back to pause"),X,Y0+220,315);
+        }
         if(P->Panel==TEXT("pause")) {
             const float ControlWidth=FMath::Min(300.f,(Width-24)/3);
             BY=Y+SH*.22f;
@@ -347,7 +365,7 @@ void AETHUD::DrawHUD()
             Button(TEXT("mods"),TEXT("Mod workshop"),X+2*(TopWidth+12),Y+54,TopWidth);
             Button(TEXT("field-guidance"),S->FreeRoam?TEXT("Kit's trail / Off"):TEXT("Kit's trail / On"),X+3*(TopWidth+12),Y+54,TopWidth);
             Button(TEXT("view"),FString::Printf(TEXT("View distance / %d m"),S->ViewDistance),X,BY,ControlWidth);
-            Button(TEXT("render"),FString::Printf(TEXT("Render detail / %d%%"),S->RenderScale),X+ControlWidth+12,BY,ControlWidth);
+            Button(TEXT("graphics"),TEXT("Display / graphics"),X+ControlWidth+12,BY,ControlWidth);
             Button(TEXT("field-display"),S->RetroDisplay?TEXT("PS2 / dithered"):TEXT("PS2 / clean"),X+2*(ControlWidth+12),BY,ControlWidth);
             Button(TEXT("alert-volume"),FString::Printf(TEXT("Enemy alerts   %d%%"),S->AlertVolume),X,BY+40,ControlWidth);
             Button(TEXT("alert-captions"),S->AlertCaptions?TEXT("Alert captions   On"):TEXT("Alert captions   Off"),X+ControlWidth+12,BY+40,ControlWidth);

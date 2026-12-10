@@ -169,6 +169,16 @@ controller reconnect
 panel pause
 axis Gamepad_LeftY 0 2
 axis Gamepad_RightX 0 2
+choose graphics
+panel graphics
+focus preset
+slate Gamepad_DPad_Down
+check focus render
+slate Gamepad_FaceButton_Bottom
+choose shadows
+choose framerate
+choose display-back
+panel pause
 choose resume
 panel play
 down Gamepad_RightTrigger

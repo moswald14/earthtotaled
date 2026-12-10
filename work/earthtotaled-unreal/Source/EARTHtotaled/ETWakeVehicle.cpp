@@ -1,4 +1,5 @@
 #include "ETWakeVehicle.h"
+#include "ETWatershedRoad.h"
 #include "ETWake.h"
 #include "ETGame.h"
 #include "Camera/CameraComponent.h"
@@ -92,7 +93,8 @@ void AETWakeVehicle::Drive(AETCharacter& P,float Seconds) {
         V.Heading=FMath::UnwindDegrees(V.Heading+P.SteerAxis*(Air?(V.Flying?42.f:31.f):67.f)*Steering*H);
         FVector Next=V.Position+FRotator(0,V.Heading,0).Vector()*V.Speed*H;
         const int Strip=StripAt(S,FVector2D(Next));
-        const double Floor=(Air&&Strip>=0?StripZ(*Field,Strip):Field->SurfaceHeight(Next.X,Next.Y))+(Air?79:49);
+        const double Ground=Field->SurfaceHeight(Next.X,Next.Y);
+        const double Floor=(Air?(Strip>=0?StripZ(*Field,Strip):Ground):ETWatershed::DeckHeight(Field->Watershed,FVector2D(Next),Ground))+(Air?79:49);
         if(Air&&V.Started&&P.LiftHeld&&V.Speed>=1300&&!V.Flying){V.Flying=true;S.TookOff=true;Field->Say(TEXT("Above the canopy / look east for the pulse towers at Crown Field"));}
         if(V.Flying) {
             const float Lift=P.LiftHeld?1120.f:P.DescentHeld?-900.f:V.Speed<900?-450.f:0.f;
@@ -136,7 +138,7 @@ void AETCharacter::LeaveRide() {
     FVector Exit;bool Found=false;
     for(auto Offset:{FVector(0,-1,0),FVector(0,1,0),FVector(-1,0,0),FVector(1,0,0)}) {
         FVector At=V->GetActorLocation()+V->GetActorRotation().RotateVector(Offset)*(V->Type==Plane?485:215);
-        double Z=World->SurfaceHeight(At.X,At.Y);int I=StripAt(World->State->Wake,FVector2D(At));if(I>=0)Z=FMath::Max(Z,StripZ(*World,I));
+        double Z=ETWatershed::DeckHeight(World->Watershed,FVector2D(At),World->SurfaceHeight(At.X,At.Y));int I=StripAt(World->State->Wake,FVector2D(At));if(I>=0)Z=FMath::Max(Z,StripZ(*World,I));
         At.Z=Z+100;FCollisionQueryParams Q(SCENE_QUERY_STAT(WakeExit),false,this);Q.AddIgnoredActor(V);
         if(!GetWorld()->OverlapBlockingTestByChannel(At,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(32,85),Q)){Exit=At;Found=true;break;}
     }

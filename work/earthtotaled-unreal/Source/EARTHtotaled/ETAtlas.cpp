@@ -145,6 +145,22 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
         RoadLabels.Emplace(Label,FString(Road.Name));
     };
     for(const auto& Road:Roads) DrawRoad(Road);
+    if(W.Watershed.Active()&&Box.Intersect(FBox2D({-17000.,-217000.},{198000.,5000.}))){
+        const auto& V=W.Watershed;
+        const auto Center=V.Local(Box.GetCenter());const double Radius=Box.GetExtent().Size();
+        const int Start=FMath::Clamp(FMath::FloorToInt32((Center.X-Radius)/V.Step),0,V.Intervals);
+        const int End=FMath::Clamp(FMath::CeilToInt32((Center.X+Radius)/V.Step),0,V.Intervals);
+        for(int I=Start+1;I<=End;++I){
+            const double A=(I-1)*V.Step,B=I*V.Step;
+            if(B<=173400.)Stroke(V.Road(A),V.Road(B),FLinearColor(.85,.67,.43),1.6f);
+            for(int Side:{-1,1})Stroke(V.XY(A,V.Sections[I-1].Center+Side*V.Sections[I-1].Width),V.XY(B,V.Sections[I].Center+Side*V.Sections[I].Width),FLinearColor(.47,.57,.53),1.f);
+        }
+        Stroke({2600,-10800},V.Road(0),Gold);Stroke(V.Road(173400),{143200,-161700},Gold);
+        if(!Small)for(auto K:{ETWatershed::Mill,ETWatershed::Dam,ETWatershed::Ferry,ETWatershed::Gallery}){
+            const auto At=Chart.Plot(V.Place(K));if(!Screen.ExpandBy(-36*U).IsInsideOrOn(At))continue;
+            Pin(*this,At,3.5*U,false,Gold);if(!Overview)TickText(*this,ETWatershed::Name(K),At+FVector2D(0,6*U),Ink,.78*U);
+        }
+    }
     if(W.RingTrain) {
         const FLinearColor Lines[]={{.27,.91,.80},{.58,.74,1.},{1.,.69,.26},{1.,.48,.31}};
         const FBox2D Inset(Screen.Min+FVector2D(10*U),Screen.Max-FVector2D(10*U));
@@ -152,8 +168,9 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
             const int Service=ServiceActor->Service;
             const auto Rail=Lines[Service];
             if(ETRing::Shuttle(Service)) {
-                Stroke(ETRing::Dock(Service,0),ETRing::Dock(Service,1),Rail,Small?2.f:3.f);
-                const auto Mid=Chart.Plot(ETRing::Track(Service,.5));
+                if(S.RailSeed()<0){for(int I=1;I<ServiceActor->AtlasPath.Num();++I)Stroke(ServiceActor->AtlasPath[I-1],ServiceActor->AtlasPath[I],Rail,Small?2.f:3.f);}
+                else Stroke(ETRing::Dock(Service,0),ETRing::Dock(Service,1),Rail,Small?2.f:3.f);
+                const auto Mid=Chart.Plot(ETRing::Track(Service,.5,S.RailSeed()));
                 if(Overview&&Inset.IsInsideOrOn(Mid)) TickText(*this,ETRing::ServiceName(Service),Mid-FVector2D(0,19*U),Rail,.93*U);
                 for(int End:{0,1}) {
                     const auto A=ETRing::Dock(Service,End),B=ETRing::CityStation(ETRing::CityAt(Service,End));
@@ -275,6 +292,7 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
     if(!Small&&!Overview) for(int Y=From.Y;Y<=To.Y;++Y) for(int X=From.X;X<=To.X;++X) {
         const FIntPoint Cell(X,Y); if(Cell!=Home) Marker(ETNav::Refuge(Cell),true,false,P->World->TownStatus(Cell));
     }
+    FVector WatchGoal;FString WatchLabel;if(ETWatershed::WatchTarget(W,P->GetActorLocation(),WatchGoal,WatchLabel))Marker(FVector2D(WatchGoal),true,false,WatchLabel);
     if(!Overview) Marker(City,true,true,Small?FString(ETNav::RefugeName(Home)):P->World->TownStatus(Home));
     if(S.Wake.Chapter||S.ArrivalStage!=1){
         for(int I=0;I<=ETWake::Herds;++I){

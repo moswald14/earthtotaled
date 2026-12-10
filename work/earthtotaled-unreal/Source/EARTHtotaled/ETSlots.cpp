@@ -69,9 +69,12 @@ void AETWorld::RememberSlot(int32 N)
     GConfig->SetInt(SlotQA?TEXT("OutpostQA"):TEXT("Survivors"),TEXT("ActiveSlot"),N,GGameUserSettingsIni);
     GConfig->Flush(false,GGameUserSettingsIni);
 }
+#include "ETLoading.h"
 void AETCharacter::TravelSlot(int32 Number,bool Start,bool Shelter)
 {
-    World->RememberSlot(Number);
+    auto* Target=Cast<UETSave>(UGameplayStatics::LoadGameFromSlot(World->SlotName(Number),0));
+    const FString Region=Shelter?TEXT("Shelter 09"):Target&&!Target->ArchiveName.IsEmpty()?Target->ArchiveName:FString::Printf(TEXT("World Archive / Survivor %02d"),Number);
+    ETLoading::Destination(Region,Target,Shelter);World->RememberSlot(Number);
     Panel=TEXT("travel"); PendingImport=nullptr;InTitleContext=false;ArchiveDraftReady=false;
     UGameplayStatics::SetGamePaused(this,false);
     FString Options=FString::Printf(TEXT("ETSlot=%d%s"),FMath::Clamp(Number,1,10),Start?TEXT("?ETContinue"):TEXT(""));

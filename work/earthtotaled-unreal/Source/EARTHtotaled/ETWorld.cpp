@@ -1,5 +1,7 @@
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETLoading.h"
+#include "ETWatershedRoad.h"
 #include "ETCampaignField.h"
 #include "ETCommandUI.h"
 #include "Misc/App.h"
@@ -100,10 +102,15 @@ void AETWorld::LoadDesign()
     }
     State->MigrateRanks();ETConquest::Migrate(*State);DrySeasonMigration();
     if(!State->HasRingDisplay) {
-        if(State->RenderScale==100) State->RenderScale=125;
+        if(State->RenderScale==100&&!State->WatershedEdition) State->RenderScale=125;
         State->HasRingDisplay=true;
     }
-    if(Review&&FParse::Param(FCommandLine::Get(),TEXT("ETPerfTest"))) FParse::Value(FCommandLine::Get(),TEXT("ETRenderScale="),State->RenderScale);
+    if(Review&&FParse::Param(FCommandLine::Get(),TEXT("ETPerfTest"))){
+        State->FrameLimit=0;FParse::Value(FCommandLine::Get(),TEXT("ETRenderScale="),State->RenderScale);
+        if(FParse::Param(FCommandLine::Get(),TEXT("ETLowPreset"))){
+            State->GraphicsPreset=0;State->ShadowTier=0;State->FrameLimit=30;State->RenderScale=75;State->ViewDistance=350;
+        }
+    }
     if(!State->ModernDay) {
         if(HadSave) {State->ClockOffset=ETDay::FromOld(State->Elapsed); State->Shield=State->Health<25?0.f:60.f; State->ShieldDelay=10;}
         else {State->ClockOffset=ETDay::At(9);State->RetroDisplay=false;}
@@ -126,10 +133,22 @@ void AETWorld::LoadDesign()
     }
     if(Review&&FParse::Param(FCommandLine::Get(),TEXT("ETPhoto"))) {PhotoScene=ReviewScene;State->IntroRead=true;State->RetroDisplay=false;State->ClockOffset=ETDay::At(11);State->Elapsed=0;}
     for(auto& Pair:State->Towns) if(Pair.Value.Wave>0) Pair.Value.Claimed=true;
+    if(!HadSave&&FCString::Strifind(FCommandLine::Get(),TEXT("-ETWakeTest=watershed-"))&&FCString::Strifind(FCommandLine::Get(),TEXT("-UserDir="))){
+        FParse::Value(FCommandLine::Get(),TEXT("ETTestLatitude="),State->ArchiveLatitude);FParse::Value(FCommandLine::Get(),TEXT("ETTestLongitude="),State->ArchiveLongitude);
+        State->HasArchiveLocation=true;
+    }
+    ETLoading::Stage(ETLoading::Geography);
+    Watershed.Generate(State->WatershedEdition,State->Seed,State->ArchiveLatitude,State->ArchiveLongitude);
+    ETWatershed::TieRoadEnds(Watershed,0.,CityCenter(160000.,-160000.).Z);
     PrepareLandscape();
     PrepareHighwayGrades();ETWake::SurveyFields(*this);
+    if(ReviewScene==TEXT("watershed")&&Watershed.Active()){
+        const auto Bank=Watershed.Road(76300.);
+        State->Position=FVector(Bank,Height(Bank.X,Bank.Y)+98.);
+        State->View=FVector(Watershed.Place(ETWatershed::Lake)-Bank,0).Rotation();
+    }
     Geology=NewObject<UETGeology>(this);
-    Geology->Initialize(this);
+    ETLoading::Stage(ETLoading::Geology);Geology->Initialize(this);
     FString Source;
     TSharedPtr<FJsonObject> Root;
     if(!FFileHelper::LoadFileToString(Source,*(FPaths::ProjectContentDir()/TEXT("Data/design.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Source),Root) || !Root)
@@ -167,7 +186,7 @@ void AETWorld::LoadDesign()
 }
 void AETWorld::BeginPlay()
 {
-    Super::BeginPlay(); LoadDesign(); BuildStory(); SetWakePerks(); RefreshWake(); InitFieldSites();
+    Super::BeginPlay(); LoadDesign(); ETLoading::Stage(ETLoading::Quests);BuildStory(); SetWakePerks(); RefreshWake(); InitFieldSites();
     for(TActorIterator<AActor> It(GetWorld());It;++It) if(It->ActorHasTag(TEXT("ET_BakedStart"))) {
         StoryActors.Add(*It);
         if(auto* Prop=Cast<AStaticMeshActor>(*It)) {
@@ -217,6 +236,7 @@ FString AETWorld::PlaceName(FVector P) const
     if(const auto* R=Regions.FindRef({FMath::FloorToInt32(P.X/RegionSize),FMath::FloorToInt32(P.Y/RegionSize)}))
         for(const auto& S:R->HighwaySites) if(S.InGrounds(FVector2D(P),1700.))
             return FString(S.Bug?TEXT("BUG / "):TEXT("SUPERTECH / "))+FString(S.Name()).ToUpper();
+    if(Watershed.Active()) for(int I=0;I<ETWatershed::Count;++I) if(FVector2D::Distance(FVector2D(P),Watershed.Place(ETWatershed::EPlace(I)))<12500.)return ETWatershed::Name(ETWatershed::EPlace(I));
     if(D<38000) return TEXT("THE OUTSKIRTS / ABANDONED HOMESTEADS");
     return TEXT("BLACKPINE FOREST / UNCHARTED WILDERNESS");
 }
@@ -285,15 +305,18 @@ double AETWorld::Height(double X,double Y) const
     const FVector City=CityCenter(X,Y); const double CD=FVector::Dist2D(FVector(X,Y,0),City);
     if(City.Size2D()>1) {double Blend=FMath::Clamp((CD-28000)/8000.0,0.0,1.0); Blend=Blend*Blend*(3-2*Blend); H=FMath::Lerp(City.Z,H,Blend);}
     FIntPoint C(FMath::FloorToInt(X/RegionSize),FMath::FloorToInt(Y/RegionSize));
-    for(int32 DY=-1;DY<=1;++DY) for(int32 DX=-1;DX<=1;++DX) for(int32 I=0;I<2;++I)
-    {
-        auto P=HouseAnchor(C+FIntPoint(DX,DY),I);
-        if(InCity(P)) continue;
-        const double D=FMath::Max(FMath::Abs(X-P.X)/1100.0,FMath::Abs(Y-P.Y)/1400.0);
-        double Blend=FMath::Clamp((D-1)/1.2,0.0,1.0); Blend=Blend*Blend*(3-2*Blend);
-        if(Blend<1) H=FMath::Lerp(Landscape(P.X,P.Y),H,Blend);
+    // Both possible foundations and their feathered edges lie wholly inside their source tile.
+    const double LocalX=X-C.X*RegionSize,LocalY=Y-C.Y*RegionSize;
+    if(LocalY>6400.&&LocalY<25600.&&FMath::Abs(LocalX-(LocalX<16000.?8500.:23500.))<4625.) {
+        const auto P=HouseAnchor(C,LocalX<16000.?0:1);
+        const double D=FMath::Max(FMath::Abs(X-P.X)/1100.,FMath::Abs(Y-P.Y)/1400.);
+        if(D<2.2&&!InCity(P)&&!Watershed.Clear(FVector2D(P),1300.)&&!ETRing::NearWatershedTrack(FVector2D(P),1500.,State->RailSeed())) {
+            double Blend=FMath::Clamp((D-1)/1.2,0.,1.); Blend=Blend*Blend*(3-2*Blend);
+            H=FMath::Lerp(Landscape(P.X,P.Y),H,Blend);
+        }
     }
     H=GradeHighway(X,Y,H);
+    H=ETWatershed::RoadGround(Watershed,{X,Y},H);
     for(int I=0;I<2;++I){const auto Field=ETWake::Field(I,State->Wake);const auto Offset=(FVector2D(X,Y)-Field).GetAbs();
         const double Edge=FMath::Max(Offset.X-6100.,Offset.Y-900.);
         if(Edge<1200.) {const double Alpha=1.-FMath::SmoothStep(0.,1200.,Edge);return FMath::Lerp(H,Landscape(Field.X,Field.Y),Alpha);}}
@@ -443,7 +466,14 @@ void AETWorld::Tick(float Delta)
     static double PerfStart=0,PerfLast=0; static bool PerfFinished=false; static TArray<double> FrameTimes;
     if(Review&&PerfEnabled&&!PerfFinished) {
         const double Now=FPlatformTime::Seconds(); if(!PerfStart) {PerfStart=Now; PerfLast=Now;}
-        if(Now-PerfStart>5) FrameTimes.Add((Now-PerfLast)*1000); PerfLast=Now;
+        if(Now-PerfStart>5){
+            FrameTimes.Add((Now-PerfLast)*1000);
+            if(FParse::Param(FCommandLine::Get(),TEXT("ETWatershedProfile"))&&FCString::Strifind(FCommandLine::Get(),TEXT("-UserDir="))){
+                extern void ETRecordFrame(double,bool);
+                ETRecordFrame(FrameTimes.Last(),Now-PerfStart>30&&FrameTimes.Num()>30);
+            }
+        }
+        PerfLast=Now;
         if(Now-PerfStart>30&&FrameTimes.Num()>30) {
             PerfFinished=true; FrameTimes.Sort(); double Total=0; for(double T:FrameTimes) Total+=T;
             const double Average=Total/FrameTimes.Num(),P95=FrameTimes[FMath::FloorToInt((FrameTimes.Num()-1)*.95)];
@@ -457,6 +487,7 @@ void AETWorld::Tick(float Delta)
     }
     LightTime-=Delta; if(LightTime<=0) {LightTime=.25f; UpdateDaylight();}
     auto Pos=P->GetActorLocation(); UpdateNightWatch(Pos); StreamAround(Pos);
+    WatershedWatchClock-=Delta;if(WatershedWatchClock<=0){WatershedWatchClock=.6f;ETWatershed::UpdateOpening(*this);}
     TickFields(Delta,*P); TickTowns(P,Delta); TickPatrols(P,Delta); TickWarFronts(P,Delta); TickOutposts(P,Delta);
     ETCampaignField::Tick(*this,*P,Delta);
     VisibilityTime-=Delta; if(VisibilityTime<=0) {VisibilityTime=.5f; UpdateVisibility(Pos);}
@@ -583,7 +614,7 @@ void AETRegion::Generate(AETWorld* W,FIntPoint C)
 void AETRegion::BeginGenerate(AETWorld* W,FIntPoint C)
 {
     World=W; Coord=C; Stage=0; Random.Initialize(W->SeedFor(C));
-    WantedTerrainGrid=W->RegionDistance(C,W->State->Position)<16000?160:80;
+    WantedTerrainGrid=W->RegionDistance(C,W->State->Position)<16000?(W->State->GraphicsPreset==2?160:80):(W->State->GraphicsPreset==2?80:40);
     SetActorLocation(FVector(C.X*AETWorld::RegionSize,C.Y*AETWorld::RegionSize,0));
     const FVector2D Origin(GetActorLocation());
     const auto Area=FBox2D(Origin,Origin+FVector2D(AETWorld::RegionSize)).ExpandBy(1300);
@@ -627,7 +658,7 @@ bool AETRegion::AdvanceGenerate()
     } else if(Stage==2) {
     for(int32 I=0;I<2;++I)
     {
-        FVector P=W->HouseAnchor(C,I); if(ETWake::Reserved(W->State->Wake,FVector2D(P),1300)||W->InCity(P)||InHighwayGrounds(FVector2D(P),700)||OnHighway(FVector2D(P),750)) continue; P.Z=W->Height(P.X,P.Y);
+        FVector P=W->HouseAnchor(C,I); if(W->Watershed.Clear(FVector2D(P),1300.)||ETRing::NearWatershedTrack(FVector2D(P),1500.,W->State->RailSeed())||ETWake::Reserved(W->State->Wake,FVector2D(P),1300)||W->InCity(P)||InHighwayGrounds(FVector2D(P),700)||OnHighway(FVector2D(P),750)) continue; P.Z=W->Height(P.X,P.Y);
         const FString Prefix=FString::Printf(TEXT("r%d,%d-house%d"),C.X,C.Y,I);
         Residents.Add(W->Static(TEXT("SM_House"),TEXT("Concrete"),P)); Residents.Add(W->Static(TEXT("SM_Roof"),TEXT("Steel"),P));
         Residents.Add(W->Static(TEXT("SM_Interior"),TEXT("Wood"),P));
@@ -653,6 +684,7 @@ bool AETRegion::AdvanceGenerate()
             const bool Landmark=(X==-1&&Y==0)||(X==1&&Y==0)||(X==0&&Y==-1)||(X==0&&Y==1)||(X==2&&Y==2)||(RailCity!=INDEX_NONE&&X==0&&Y==-2);
             for(int32 Side=-1;Side<=1&&!Landmark;Side+=2) {
                 FVector B=P+FVector(Side*1600,0,0);
+                if(ETRing::NearWatershedTrack(FVector2D(B),1480.,W->State->RailSeed()))continue;
                 bool Tall=(X+Y+Side)%3==0;
                 if(RailCity==4||RailCity==9||RailCity==11||RailCity==14) Tall|=(X%2==0&&Y!=0);
                 const uint32 Roll=W->SeedFor({Cell.X*32+X*2+int(Side>0),Cell.Y*16+Y},3247);
@@ -701,7 +733,7 @@ bool AETRegion::AdvanceGenerate()
     {
         FVector P=Origin+FVector(R.FRandRange(1500,30000),R.FRandRange(1500,30000),0); if(P.Size2D()<20000||ETWake::Reserved(W->State->Wake,FVector2D(P))) continue; P.Z=W->Height(P.X,P.Y)+8;
         auto Trap=W->Item(FString::Printf(TEXT("r%d,%d-trap%d"),C.X,C.Y,I),TEXT("trap"),TEXT("Disarm rusted trap"),P); if(Trap) Residents.Add(Trap);
-    }    } else if(Stage==5) {AddDetails(); W->DrawDryBed(*this); BuildHighwaySites(); AddTownLandmarks(); AddRailQuarter();ETCityscape::BuildVenue(*this);ETCampaignField::AddApex(*this);}
+    }    } else if(Stage==5) {AddDetails(); W->DrawDryBed(*this); BuildHighwaySites(); AddTownLandmarks(); AddRailQuarter();ETCityscape::BuildVenue(*this);ETCampaignField::AddApex(*this);ETWatershed::Dress(*this);}
     ++Stage;
     if(Stage>=6) {
         for(auto A:Residents) if(IsValid(A)) A->SetOwner(this);
@@ -786,9 +818,10 @@ void AETGameMode::InitGame(const FString& MapName,const FString& Options,FString
     Super::InitGame(MapName,Options,Error); World=GetWorld()->SpawnActor<AETWorld>(); World->LoadDesign();
     for(int I=0;I<ETRing::Services;++I) {
         auto* Line=GetWorld()->SpawnActor<AETRingLine>();
-        Line->Initialize(World,I);
+        ETLoading::Stage(ETLoading::Railway,I,ETRing::Services);Line->Initialize(World,I);
         World->RailLines.Add(Line);
     }
+    ETLoading::Stage(ETLoading::Railway,ETRing::Services,ETRing::Services);
     World->RingTrain=World->RailLines[ETRing::West];
     FVector P=World->State->Position;
     if(World->Review&&!World->JourneyResume&&!World->MineResume) P.Z=World->Height(P.X,P.Y)+110;
@@ -810,6 +843,7 @@ void AETGameMode::InitGame(const FString& MapName,const FString& Options,FString
         World->StreamAround(GetDefault<UETSave>()->Position,true);
         if(World->FindShelterLanding(Clear)) P=Clear;
     }
+    ETLoading::Stage(ETLoading::Survivor);
     FActorSpawnParameters Marker;
     Marker.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Start=GetWorld()->SpawnActor<APlayerStart>(P,FRotator(0,World->State->View.Yaw,0),Marker);

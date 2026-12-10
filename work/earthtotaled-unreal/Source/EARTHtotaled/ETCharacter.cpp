@@ -11,6 +11,7 @@
 #include "ETGeology.h"
 #include "Engine/World.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -79,6 +80,8 @@ void AETCharacter::BeginPlay()
     if((FParse::Param(FCommandLine::Get(),TEXT("ETRingRide"))||FParse::Param(FCommandLine::Get(),TEXT("ETInterchange")))&&FCString::Strifind(FCommandLine::Get(),TEXT("-UserDir=")))
         World->AddTickPrerequisiteComponent(GetCharacterMovement());
     ApplyGraphics();
+    if(auto* PC=Cast<APlayerController>(Controller);PC&&PC->PlayerCameraManager&&GetWorld()->URL.HasOption(TEXT("ETContinue")))
+        PC->PlayerCameraManager->StartCameraFade(1.f,0.f,.30f,FLinearColor(.018,.033,.029),false,false);
     if(World->State->Relics.IsValidIndex(World->State->EquippedRelic)) EquipRelic(World->State->EquippedRelic); else SelectWeapon(World->State->Weapon); if(Controller) Controller->SetControlRotation(World->State->View);
     World->RefreshWake(); ApplyWakeBody(); if(auto* Vehicle=Ride())EnterRide(Vehicle,true);
     InputAudit=FParse::Param(FCommandLine::Get(),TEXT("ETInputAudit")); SetMouseMode(false); CaptureRetry=.3f;
@@ -258,6 +261,7 @@ void AETCharacter::Tick(float D)
     const double Ground=World->SurfaceHeight(Position.X,Position.Y);
     if(GetCharacterMovement()->IsMovingOnGround()&&Position.Z>=Ground+70&&Position.Z<Ground+215)
         S->WinchAnchor=Position;
+    if(World->Watershed.Hot(FVector2D(Position),Ground-Position.Z))Hurt(38.f*GetWorld()->GetDeltaSeconds(),TEXT("Geothermal lava vent"));
     if(Position.Z<Ground-3000&&!World->Geology->IsOpen(Position))
         SetActorLocation(FVector(Position.X,Position.Y,Ground+250));
 }
@@ -509,7 +513,8 @@ void AETCharacter::ApplyGraphics()
 {
     if(!World) return;
     int32& Scale=World->State->RenderScale;
-    if(Scale<100||Scale>200||Scale%25!=0) Scale=125;
+    if(Scale<50||Scale>200||Scale%25!=0) Scale=100;
+    const int Quality=FMath::Clamp(World->State->GraphicsPreset,0,2);
     if(!World->SelfTest) if(auto Settings=UGameUserSettings::GetGameUserSettings()) {
         Settings->SetDynamicResolutionEnabled(false); Settings->SetResolutionScaleValueEx(100);
         Settings->ApplyNonResolutionSettings();
@@ -517,7 +522,14 @@ void AETCharacter::ApplyGraphics()
     if(auto C=IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicRes.OperationMode"))) C->Set(0,ECVF_SetByCode);
     if(auto C=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))) C->Set(float(Scale),ECVF_SetByCode);
     if(auto C=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.MaxPixelsPerEdge"))) C->Set(Scale>=150?.75f:1.f,ECVF_SetByCode);
-    if(auto C=IConsoleManager::Get().FindConsoleVariable(TEXT("r.MaxAnisotropy"))) C->Set(16,ECVF_SetByCode);
+    auto Set=[&](const TCHAR* Name,int V){if(auto* C=IConsoleManager::Get().FindConsoleVariable(Name))C->Set(V,ECVF_SetByCode);};
+    Set(TEXT("r.MaxAnisotropy"),Quality==0?4:8);
+    Set(TEXT("r.ShadowQuality"),FMath::Clamp(World->State->ShadowTier,0,2)*2);
+    Set(TEXT("r.Shadow.MaxResolution"),Quality==2?2048:Quality==1?1024:512);
+    Set(TEXT("r.SSR.Quality"),0);
+    Set(TEXT("r.Streaming.LimitPoolSizeToVRAM"),1);
+    Set(TEXT("r.Streaming.PoolSize"),Quality==2?1400:Quality==1?900:512);
+    Set(TEXT("t.MaxFPS"),World->State->FrameLimit);
     ApplyFieldDisplay();
 }
 void AETCharacter::Interact()
@@ -540,6 +552,10 @@ void AETCharacter::Interact()
     auto I=Focus; auto S=World->State;
     const FString K=I->Kind;
     if(ETWake::BugPack(*this)&&(K=="bench"||K=="weapon"||K=="water")){World->Say(TEXT("Ordinary equipment is sealed in your survivor pack"));return;}
+    if(K==TEXT("watershed-plate")){
+        World->Say(TEXT("Survey Gallery / sealed water behind the right wall of the first chamber"));
+        World->QueueWords(TEXT("SALT-7"),TEXT("The survey found sealed water behind the right wall of the first chamber. Aim the Borer there. You can only drain a pocket once."));return;
+    }
     if(K==TEXT("allotment")){
         OpenPanel(TEXT("allotment"),TEXT("SHELTER 09 / SOUTHWEST ALLOTMENT"),TEXT("Build here or at a restored glade. Press B, scroll to Well pump, Field cistern, Prepared bed or Field clinic, then click clear soil. Pump and cistern use 5 iron combined. Keep them within 12 m.\n\nPress E on a bed for starter seeds. Plant and water it, then harvest when ripe. A clinic turns Mendleaf and scrap into medpacks.\n\nG equips the Borer. R cycles to irrigation. Start 4-6 m from the tank, then mark a gentle downhill line ending 3-4 m from a bed. Further clicks extend the furrow."));return;
     }
@@ -611,6 +627,7 @@ void AETCharacter::Action(const FString& Id)
     if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")||Panel==TEXT("gamepad-favorites")||Id==TEXT("pad-settings")||Id==TEXT("pad-guide"))
         if(auto* PC=Cast<AETPlayerController>(Controller))if(PC->HandleMenuAction(Id))return;
     if(TitleAction(Id))return;
+    if(Id==TEXT("graphics")&&Panel==TEXT("pause")){OpenPanel(TEXT("graphics"),TEXT("DISPLAY / GRAPHICS"),TEXT("The 480-line world filter leaves HUD and menu text at display resolution."));return;}
     auto S=World->State;
     if(Id.StartsWith(TEXT("rail-"))&&ETCommandUI::Action(*this,Id))return;
     if(Panel==TEXT("title")&&!InstalledChoice.IsEmpty()) {
@@ -675,8 +692,19 @@ void AETCharacter::Action(const FString& Id)
     if(Id.StartsWith(TEXT("use:"))&&Panel==TEXT("inventory")) {UseSupply(Id.Mid(4)); return;}
     if(Id.StartsWith(TEXT("equip:"))&&Panel==TEXT("inventory")) {SelectWeapon(FCString::Atoi(*Id.Mid(6))); World->Save(); return;}
     if(Id.StartsWith(TEXT("craft:"))) {Craft(Id.Mid(6)); return;}
-    if(Id==TEXT("view")&&Panel==TEXT("pause")) {S->ViewDistance=S->ViewDistance<500?500:S->ViewDistance<700?700:350; World->UpdateVisibility(GetActorLocation()); World->Save(); return;}
-    if(Id==TEXT("render")&&Panel==TEXT("pause")) {S->RenderScale=S->RenderScale>=200?100:S->RenderScale+25; ApplyGraphics(); World->Save(); return;}
+    if(Id==TEXT("view")&&(Panel==TEXT("pause")||Panel==TEXT("graphics"))) {S->ViewDistance=S->ViewDistance<500?500:S->ViewDistance<700?700:350; World->UpdateVisibility(GetActorLocation()); World->Save(); return;}
+    if(Panel==TEXT("graphics")){
+        if(Id==TEXT("display-back")){OpenPanel(TEXT("pause"),TEXT("EARTHtotaled / PAUSED"),TEXT(""));return;}
+        if(Id==TEXT("render"))S->RenderScale=S->RenderScale>=200?50:S->RenderScale+25;
+        else if(Id==TEXT("shadows"))S->ShadowTier=(S->ShadowTier+1)%3;
+        else if(Id==TEXT("framerate"))S->FrameLimit=S->FrameLimit==0?30:S->FrameLimit==30?60:0;
+        else if(Id==TEXT("preset")){
+            S->GraphicsPreset=(S->GraphicsPreset+1)%3;const int Q=S->GraphicsPreset;
+            S->RenderScale=Q==0?75:Q==1?100:125;S->ShadowTier=Q;S->FrameLimit=Q==0?30:Q==1?60:0;
+            S->ViewDistance=Q==0?350:Q==1?500:700;World->UpdateVisibility(GetActorLocation());
+        }else return;
+        ApplyGraphics();World->Save();return;
+    }
     if(Id==TEXT("field-display")&&Panel==TEXT("pause")) {S->RetroDisplay=!S->RetroDisplay; ApplyFieldDisplay(); World->Save(); return;}
     if(Id==TEXT("aim-assist")&&Panel==TEXT("pause")) {S->LightAimAssist=!S->LightAimAssist; World->Save(); return;}
     if(Id==TEXT("sell-ore")&&Panel==TEXT("contact")&&Contact==TEXT("SALT-7")) {

@@ -1,4 +1,5 @@
 #include "ETGame.h"
+#include "ETLoading.h"
 #include "ETRingLine.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
@@ -36,7 +37,11 @@ void AETWorld::StreamAround(FVector P,bool Preload)
         return FVector::DistSquared2D(FVector((A.X+.5)*RegionSize,(A.Y+.5)*RegionSize,0),P)<FVector::DistSquared2D(FVector((B.X+.5)*RegionSize,(B.Y+.5)*RegionSize,0),P);
     });
     if(Preload) {
-        for(auto C:Wanted) EnsureRegion(C);
+        // Restore collision beneath the arrival and its immediate neighbours before releasing the pawn.
+        // Remaining terrain streams with the same per-frame budget used on foot and aboard the train.
+        TArray<FIntPoint> Arrival;for(auto C:Wanted)if(WorldPopulated||RegionDistance(C,P)<6800.)Arrival.Add(C);
+        for(int I=0;I<Arrival.Num();++I){ETLoading::Stage(ETLoading::Terrain,I,Arrival.Num());EnsureRegion(Arrival[I]);}
+        ETLoading::Stage(ETLoading::Terrain,Arrival.Num(),Arrival.Num());
         return;
     }
     // Complete nearby collision first. Buildings/foliage are generated in separate slices.
@@ -45,8 +50,8 @@ void AETWorld::StreamAround(FVector P,bool Preload)
         AETRegion* Region=Regions.FindRef(C);
         if(!Region) {Region=GetWorld()->SpawnActor<AETRegion>(); Region->BeginGenerate(this,C); Regions.Add(C,Region);}
         const double D=RegionDistance(C,P);
-        if(D<16000&&!Aboard) Region->WantedTerrainGrid=160;
-        else if(D>24000) Region->WantedTerrainGrid=80;
+        if(D<16000&&!Aboard) Region->WantedTerrainGrid=State->GraphicsPreset==2?160:80;
+        else if(D>24000) Region->WantedTerrainGrid=State->GraphicsPreset==2?80:40;
         if(Region->Stage<6) {
             bool Done=Region->AdvanceGenerate(); if(Done) RestoreDrops(Region);
             if(FPlatformTime::Seconds()>=Deadline) break;
@@ -61,6 +66,7 @@ void AETWorld::StreamAround(FVector P,bool Preload)
 void AETWorld::UpdateVisibility(FVector P)
 {
     for(auto* Line:RailLines) Line->MatchViewDistance(State->ViewDistance);
+    ETWatershed::DistantView(*this,P);
     const float Distance=State->ViewDistance*100.f;
     auto Apply=[&](AActor* A) {
         if(!IsValid(A)) return;
