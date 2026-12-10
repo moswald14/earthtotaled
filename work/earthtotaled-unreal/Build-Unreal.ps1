@@ -42,6 +42,10 @@ if ($Mode -eq 'Play') {
 if (!$OutputDirectory) {$OutputDirectory=Join-Path $projectRoot '..\..\outputs\EARTHtotaled-Unreal-Windows'}
 & (Join-Path $projectRoot 'Tools/Setup/Build-Setup.ps1') -EngineRoot $EngineRoot
 $uat=Join-Path $EngineRoot 'Engine\Build\BatchFiles\RunUAT.bat'
-& $uat BuildCookRun "-project=$projectFile" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive "-archivedirectory=$OutputDirectory" -utf8output
+$cookLog=Join-Path $projectRoot 'Saved/Windows-package.log'
+& $uat BuildCookRun "-project=$projectFile" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive "-archivedirectory=$OutputDirectory" -utf8output | Tee-Object -FilePath $cookLog
 if ($LASTEXITCODE -ne 0) {throw 'Unreal Windows packaging failed.'}
+if (Select-String -LiteralPath $cookLog -SimpleMatch 'Failed to compile Material /Game/EARTHtotaled/' -Quiet) {
+    throw "A game material fell back to Unreal's default. Check $cookLog before sharing the build."
+}
 Write-Output "Packaged native game: $OutputDirectory"

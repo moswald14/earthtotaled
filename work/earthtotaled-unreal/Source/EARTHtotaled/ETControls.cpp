@@ -20,7 +20,7 @@ void AETHUD::DrawControls(AETCharacter* P)
          {TEXT("E   /   Ctrl"),TEXT("Talk, loot, fell trees or climb marked routes with Climbing Grip. Hold Ctrl near loose loot to sweep.")},
          {TEXT("E / Space at stations"),TEXT("M then R shows both loops and shuttles. L shows local loot. E at the rear takes the lift down. At the yellow edge E waits. Space boards.")},
          {TEXT("H   /   Q   /   F"),TEXT("Drink, use a medkit, or toggle your lamp. Shield recharges after 10 seconds out of combat.")},
-         {TEXT("Tab   /   K   /   J   /   M"),TEXT("Open your pack, skill web, journal, or field atlas. Right-click the map to drop a pin.")},
+         {TEXT("Tab   /   K   /   J   /   M"),TEXT("Pack, skills, Kit's journal or atlas. On the atlas, H opens Rail Command. At a human city choose Watch squad live. Esc returns to Mara's desk.")},
          {TEXT("Esc   /   F1   /   F11"),TEXT("Pause and manage saves, open the field console, or toggle fullscreen.")}},
         {{TEXT("E at a tree"),TEXT("Fell it for 8 wood. The birches beside Shelter 09 are a good place to start.")},
          {TEXT("B   /   Mouse wheel"),TEXT("Enter build mode and choose a wall, floor, ramp, roof, relay, turret, or miner.")},

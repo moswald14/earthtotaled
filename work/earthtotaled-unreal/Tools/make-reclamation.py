@@ -9,7 +9,7 @@ def limb(m, joints, radii, coat, rings=10):
         m.paint(coat).beam(a,b,r,rings,s/r)
 
 
-def shell(kind, length, wings=False):
+def shell(kind, length, wings=False, return_mesh=False):
     m=Mesh()
     scale=length/110
     for i,(x,z,w,h) in enumerate([(-31,54,24,21),(-7,64,29,24),(18,69,27,23),(40,60,18,16)]):
@@ -39,10 +39,18 @@ def shell(kind, length, wings=False):
         for x in (-30,-8,14):
             m.paint('Carapace').ellipsoid((x,0,83),(24,35,16),24,12)
             for side in [-1,1]:m.paint('Gold').beam((x,side*29,82),(x-14,side*39,99),5,10,.09)
-    m.vertices=[(x*scale,y*scale,z*scale) for x,y,z in m.vertices]; m.save('SM_Molt'+kind)
+    m.vertices=[(x*scale,y*scale,z*scale) for x,y,z in m.vertices]
+    if return_mesh:return m
+    m.save('SM_Molt'+kind)
 
 
-def machines():
+def warden_head(m, z):
+    m.paint('AlloyHull').ellipsoid((6,0,z),(18,20,14),28,14)
+    m.paint('DarkMetal').box((21,0,z+1),(5,33,10),bevel=2)
+    for y in (-10,0,10):m.paint('CircuitLight').ellipsoid((24,y,z+1),(2,3.1,3.1),12,7)
+    m.paint('Steel').beam((-9,-13,z+7),(-18,-16,z+41),1.8,9,.38)
+
+def machines(detachment_only=False):
     m=Mesh()
     m.paint('AlloyHull').ellipsoid((0,0,133),(30,36,29),32,16)
     m.paint('DarkMetal').ellipsoid((-1,0,107),(18,21,16),20,10)
@@ -58,10 +66,19 @@ def machines():
         for x in range(-21,10,7):m.paint('DarkMetal').box((x,y*33,138),(3,5,18),bevel=.8)
         for z in range(128,149,7):m.paint('Steel').beam((-24,y*18,z),(12,y*23,z+6),1.4,7,.8)
         limb(m,[(-12,y*37,144),(-24,y*45,132),(-14,y*48,121)],[2,2,1.5],'Rubber')
-    m.paint('AlloyHull').ellipsoid((6,0,167),(18,20,14),28,14)
-    m.paint('DarkMetal').box((21,0,168),(5,33,10),bevel=2)
-    for y in (-10,0,10):m.paint('CircuitLight').ellipsoid((24,y,168),(2,3.1,3.1),12,7)
-    m.paint('Steel').beam((-9,-13,174),(-18,-16,208),1.8,9,.38)
+    m.save('SM_WardenShell')
+    head=Mesh()
+    warden_head(head,0)
+    head.paint('DarkMetal').torus((4,0,-10),9,2,'z',20,6)
+    head.save('SM_WardenHead')
+    fan=Mesh()
+    fan.paint('AlloyHull').torus((0,0,0),12,2.0,'z',24,6)
+    fan.paint('DarkMetal').ellipsoid((0,0,0),(3,3,2.6),12,6)
+    for angle in (0,60,120):
+        fan.paint('Steel').box((0,0,0),(21,2.4,1.5),yaw=angle,bevel=.4)
+    fan.save('SM_WardenFan')
+    if detachment_only:return
+    warden_head(m,167)
     m.save('SM_SupertechWarden')
     m=Mesh();m.paint('AlloyHull').ellipsoid((0,0,0),(25,19,12),24,12)
     for x in (-17,14):
@@ -130,7 +147,7 @@ def tower():
     m.save('SM_HillCistern')
 
 
-def walker():
+def walker(yard=False):
     m=Mesh()
     rng=Random(219)
     def jacket(rings):
@@ -143,7 +160,7 @@ def walker():
                 hem=rng.uniform(-7,2) if i==0 else 0
                 loop.append((x+rx*cos(a)*crease,ry*sin(a)*crease,z+hem))
             loops.append(loop)
-        m.paint('RotCloth')
+        m.paint('YardDuck' if yard else 'RotCloth')
         for i in range(len(loops)-1):
             for j in range(36):
                 k=(j+1)%36
@@ -188,7 +205,22 @@ def walker():
         a=rng.uniform(0,tau); t=rng.uniform(.1,1.12) if cos(a)<.25 else rng.uniform(.1,.60)
         p=(13+10.9*cos(a)*sin(t),8.8*sin(a)*sin(t),158+12.6*cos(t))
         m.paint('Bark').beam(p,(p[0]-rng.uniform(.5,3),p[1]+rng.uniform(-.8,.8),p[2]+rng.uniform(1,3)),.65,6,.16)
-    m.save('SM_HollowWalker')
+    # Frayed municipal work coats remain legible when a crowd gathers in shadow.
+    for side in (-1,1):
+        coat='YardDuck' if yard else 'IndigoWool'
+        m.paint(coat).beam((8,side*8,145),(13,side*16,134),3.25,14,.6)
+        m.paint(coat).box((13,side*10,119),(2.6,11,9),bevel=1.1)
+        m.paint('Hide').beam((15,side*5,123),(14,side*14,122),.8,12,.85)
+        if yard:
+            m.paint('Canvas').beam((13.1,side*4,131),(11,side*18,131),1.7,14,.8)
+            m.paint('BootLeather').beam((-.7,side*7,167),(-1,side*8,153),.85,12,1)
+    if yard:
+        m.paint('YardDuck').ellipsoid((12,0,169),(12.4,10.2,6.7),30,12)
+        m.paint('BootLeather').ellipsoid((16,0,166.3),(13.7,11.8,1.2),28,8)
+    else:
+        m.paint('BootLeather').beam((7,-17,140),(15,-5,125),1.65,14,1)
+        m.paint('BootLeather').beam((15,-5,125),(12,14,99),1.65,14,1)
+    m.save('SM_QuayWalker' if yard else 'SM_HollowWalker')
 
 
 if __name__=='__main__':

@@ -59,8 +59,8 @@ void AETWorld::RunHighwayChecks(AETCharacter* P,TFunctionRef<void(bool,const FSt
     Tech->TakeDamage(1000,FDamageEvent(),nullptr,Bug);
     Check(State->XP==BeforeXP&&State->Kills==BeforeKills&&State->DropPositions.Num()>BeforeDrops&&State->FrontLosses.Contains(TechId),
         TEXT("A rival kill records a casualty and spills salvage without granting survivor XP or kills"));
-    Check(FrontUnits.Contains(TechId+TEXT("/shard0"))&&FrontUnits.Contains(TechId+TEXT("/shard1")),
-        TEXT("A destroyed Supertech front-line hull launches two fighting drones"));
+    Check(FrontUnits.Contains(TechId+TEXT("/shard0"))&&!FrontUnits.Contains(TechId+TEXT("/shard1")),
+        TEXT("A destroyed Supertech front-line hull releases a single fighting head"));
     Check(!FrontFighter(TechId,TEXT("robot"),Pad),TEXT("Defeated highway soldier waits for reinforcements"));
     const auto Retake=State->FrontLosses.FindRef(TechId); State->Elapsed=Retake+1;
     Check(FrontFighter(TechId,TEXT("robot"),Pad+FVector(1100,0,0))!=nullptr,TEXT("A fresh reinforcement takes the vacant position on the campaign clock"));

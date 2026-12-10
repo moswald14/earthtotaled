@@ -22,7 +22,7 @@ float latitude = asin(clamp(screen.y * cameraCos + forward * cameraSin, -1.0, 1.
 float longitude = atan2(screen.x, forward * cameraCos - screen.y * cameraSin)
     + CenterLongitude * ET_TITLE_RADIANS;
 float2 earthUV = float2(frac(longitude / (2.0 * ET_TITLE_PI) + 0.5), 0.5 - latitude / ET_TITLE_PI);
-float3 terrain = Texture2DSample(EarthTexture, EarthTextureSampler, earthUV).rgb;
+float3 terrain = Texture2DSampleLevel(EarthTexture, EarthTextureSampler, earthUV, 0).rgb;
 float lighting = clamp(0.36 + dot(float3(screen, forward), float3(-0.45, 0.45, 0.78)) * 0.76,
     0.25, 1.16);
 float3 color = terrain * lighting;
@@ -104,4 +104,5 @@ for (int battle = 0; battle < 8; ++battle)
 
 // Never brighten the whole screen; only the finite, opaque planetary disk.
 float opacity = saturate((1.0 - radius2) / edgeWidth);
-return float4(saturate(color), opacity);
+// Restrained color precision belongs to the sphere; text and the wordmark stay native.
+return float4(round(saturate(color) * 63.0) / 63.0, opacity);

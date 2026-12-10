@@ -260,7 +260,13 @@ void AETHUD::NotifyHitBoxBeginCursorOver(FName Name)
 }
 void AETHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if(TitleMusic){TitleMusic->Stop();TitleMusic->DestroyComponent();TitleMusic=nullptr;}
+    if(TitleMusic){
+        // The mixer owns the short tail while the next world is loading.
+        TitleMusic->bAutoDestroy=true;
+        if(TitleMusic->IsPlaying())TitleMusic->FadeOut(.4f,0.f);
+        else TitleMusic->DestroyComponent();
+        TitleMusic=nullptr;
+    }
     Super::EndPlay(Reason);
 }
 
@@ -292,7 +298,7 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
         if(auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/EARTHtotaled/Title/M_TitleGlobe.M_TitleGlobe"))) TitleGlobe=UMaterialInstanceDynamic::Create(Base,this);
         TitleSound=LoadObject<USoundBase>(nullptr,TEXT("/Game/EARTHtotaled/Title/S_TitleOpening.S_TitleOpening"));
         if(TitleSound) {
-            TitleMusic=UGameplayStatics::CreateSound2D(this,TitleSound,1.f,1.f,0.f,nullptr,false,false);
+            TitleMusic=UGameplayStatics::CreateSound2D(this,TitleSound,1.f,1.f,0.f,nullptr,true,false);
             if(TitleMusic) TitleMusic->bIsUISound=true;
         }
     }
@@ -419,8 +425,8 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
             if(P->PendingSlotAction.IsEmpty()) {
                 Action(TEXT("slot-play"),TEXT("Play selected"),X,Y+377,244,34,Selected&&Selected->Readable);
                 Action(TEXT("title-new"),TEXT("New survivor"),X+256,Y+377,244);
-                Action(TEXT("slot-import"),TEXT("Import file"),X,Y+419,244);
-                Action(TEXT("slot-export"),TEXT("Export file"),X+256,Y+419,244,34,Selected&&Selected->Readable);
+                Action(TEXT("slot-import"),ETGamepad::UsingGamepad(*P)?TEXT("Import slot transfer"):TEXT("Import file"),X,Y+419,244);
+                Action(TEXT("slot-export"),ETGamepad::UsingGamepad(*P)?TEXT("Export slot transfer"):TEXT("Export file"),X+256,Y+419,244,34,Selected&&Selected->Readable);
                 Action(TEXT("slot-back"),TEXT("Back"),X,Y+461,LW);
             } else {
                 Label(Fit(P->SlotMessage,LW,.92f),X,Y+375,Ink,.92f);
@@ -447,7 +453,7 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
         Action(TEXT("title-frame"),TEXT("Use globe center / X"),X,Y+225,244);
         Action(TEXT("title-random"),TEXT("Random location"),X+256,Y+225,244);
         Action(TEXT("title-guide"),UI.DraftExplore?TEXT("Explore freely / guidance optional"):TEXT("Guided campaign / follow Kit's trail"),X,Y+275,LW,42);
-        Label(TEXT("This pin identifies the save. Terrain uses its seed."),X,Y+340,Muted,.9f);
+        Label(TEXT("Choose your Shelter 09 landing. The seed shapes the wilderness."),X,Y+340,Muted,.9f);
         Action(TEXT("title-create"),TEXT("Create world"),X,Y+390,LW,42);
         Action(TEXT("title-back"),TEXT("Back"),X,Y+448,LW);
     } else if(P->Panel==TEXT("title-text")) {

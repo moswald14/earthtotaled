@@ -1,0 +1,10 @@
+newmtl DarkMetal
+Kd 0.5 0.5 0.5
+newmtl Glass
+Kd 0.5 0.5 0.5
+newmtl Plaster
+Kd 0.5 0.5 0.5
+newmtl Signal
+Kd 0.5 0.5 0.5
+newmtl Steel
+Kd 0.5 0.5 0.5

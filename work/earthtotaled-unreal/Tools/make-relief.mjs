@@ -58,6 +58,11 @@ const palettes={Ground:[[37,33,26],[119,104,80]],Bark:[[31,28,25],[130,104,78]],
 palettes.AlloyHull=[[32,40,45],[160,175,170]]; palettes.Carapace=[[22,27,22],[117,92,56]];
 palettes.Pallor=[[62,62,56],[173,172,140]]; palettes.RotCloth=[[28,36,35],[95,111,102]];
 palettes.Asphalt=[[22,25,27],[127,124,113]]; palettes.Steel=[[42,48,51],[151,162,161]];
+palettes.WatchTwill=[[48,59,49],[137,153,113]];
+palettes.IndigoWool=[[28,41,54],[96,122,130]];
+palettes.YardDuck=[[103,54,29],[218,159,79]];
+palettes.BootLeather=[[43,27,24],[133,94,68]];
+palettes.FieldSkin=[[109,66,54],[216,169,131]];
 for(const [name,[dark,light]] of Object.entries(palettes)){
     const earth=name==='Ground',noise=[4,16,64,256,1024].map(width=>lattice(width,width,earth));
     if(process.argv.length>2&&!process.argv.slice(2).includes(name)) continue;
@@ -96,6 +101,20 @@ for(const [name,[dark,light]] of Object.entries(palettes)){
             const warp=.5+.5*Math.cos(tau*(u*180+b*.55)),weft=.5+.5*Math.sin(tau*(v*131+c*.45));
             const dirt=clamp((a*.65+b*.35-.5)*3.8);
             h=.055*warp+.045*weft+.1*grain+.09*b;t=.30+.22*c+.18*grain+.12*warp-.21*dirt;tint=[dirt*25,dirt*9,-8*dirt];r=.83+.1*grain;
+        }else if(name==='WatchTwill'||name==='IndigoWool'||name==='YardDuck'){
+            const twill=.5+.5*Math.cos(tau*(u*183+v*91+b*.33));
+            const warp=.5+.5*Math.cos(tau*(u*212+.20*c)),weft=.5+.5*Math.cos(tau*(v*207+.22*c));
+            const nap=warp*(.32+.68*twill)+weft*(.74-.49*twill);
+            const rub=clamp((a*.53+b*.47-.47)*2.9);
+            h=.052*nap+.030*grain+.035*b;t=.25+.28*rub+.18*b+.13*nap+.09*pore;
+            tint=[rub*8,rub*3,-rub*4];r=.77+.12*grain+.045*(1-rub);
+        }else if(name==='BootLeather'){
+            const crease=clamp((.14-Math.abs(Math.sin(tau*(u*7+v*2+1.1*b+.4*c))))*6);
+            h=.06*c+.065*grain-.10*crease+.028*pore;t=.25+.25*b+.17*grain+.12*c-.12*crease;r=.39+.20*grain+.17*crease;
+        }else if(name==='FieldSkin'){
+            const blush=clamp((b-.39)*2)*.6,freckle=clamp((grain-.68)*3)*clamp((pore-.54)*4);
+            h=.013*b+.026*grain-.031*freckle;t=.44+.17*a+.14*b+.07*pore-.28*freckle;
+            tint=[9*blush,-3*blush,-4*blush];r=.57+.11*grain;
         }else if(name==='AlloyHull'){
             const brush=noise[3](u,v*8),scratch=clamp((.052-Math.abs(Math.sin(tau*(v*42+u+1.2*b))))*19)*clamp((a-.4)*4);
             const patina=clamp((.31-b)*5)*(.4+.6*c);

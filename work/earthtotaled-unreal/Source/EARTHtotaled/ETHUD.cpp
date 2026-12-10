@@ -1,4 +1,5 @@
 #include "ETWakeVehicle.h"
+#include "ETCommandUI.h"
 #include "ETWake.h"
 #include "ETField.h"
 #include "ETRingLine.h"
@@ -37,7 +38,7 @@ void AETHUD::Button(const FString& Id,const FString& Label,float X,float Y,float
 }
 void AETHUD::Choice(FVector2D Position,FVector2D Size,FName Id,const FString& Label)
 {
-    AddHitBox(Position,Size,Id,true);SpokenChoices.Emplace(Id,Label);
+    AddHitBox(Position,Size,Id,true);SpokenChoices.Emplace(Id,Label);ChoiceCenters.Add(Id,Position+Size*.5);
     if(SpokenFocus==Id)DrawRect(FLinearColor(.99,.78,.43),Position.X,Position.Y,Size.X,3);
 }
 void AETHUD::DialogueSubtitle()
@@ -55,8 +56,13 @@ void AETHUD::DrawHUD()
     // Draw device hints after every panel, including those with their own early return.
     struct FControllerHints { AETHUD& HUD; AETCharacter& Player; ~FControllerHints(){ETGamepad::DrawHints(HUD,Player);} } Hints{*this,*P};
     auto W=P->World; auto S=W->State; const float SW=Canvas->SizeX,SH=Canvas->SizeY;
-    SpokenChoices.Reset();GuideSpeech.Reset();
+    SpokenChoices.Reset();ChoiceCenters.Reset();GuideSpeech.Reset();
+    if(P->Panel==TEXT("death")&&P->DeathAge>=0&&P->DeathAge<.88f){
+        DrawRect(FLinearColor(.09f,.018f,.015f,.34f*FMath::Clamp(P->DeathAge/.88f,0.f,1.f)),0,0,SW,SH);
+        return;
+    }
     if(SpokenPanel!=P->Panel){SpokenPanel=P->Panel;SpokenFocus=NAME_None;}
+    if(P->Panel==TEXT("rail-command")||P->Panel==TEXT("rail-works")||P->Panel==TEXT("rail-victory")||P->Panel==TEXT("rail-watch")){ETCommandUI::Draw(*this,*P,{SW,SH});return;}
     if(DrawTitleScreen(P)) return;
     if(ETGamepad::DrawUtilities(*this,*P)) return;
     if(P->Panel==TEXT("wake")){DrawWake(P);return;}
@@ -133,7 +139,7 @@ void AETHUD::DrawHUD()
             return;
         }
         if(Title) {
-            if(W->HadSave) {Button(TEXT("continue"),TEXT("Continue survivor"),X,Row,Width*.72f); Row+=44;}
+            if(W->HadSave){Button(TEXT("continue"),TEXT("Continue survivor"),X,Row,Width*.72f);Row+=44;}
             Button(TEXT("roam"),W->HadSave?TEXT("New / Explore freely"):TEXT("Explore freely"),X,Row,Width*.35f);
             Button(TEXT("new"),TEXT("Play story opening"),X+Width*.37f,Row,Width*.35f);
             Button(TEXT("slots"),TEXT("Survivor saves  /  import and export"),X,Row+42,Width*.72f);
@@ -162,11 +168,12 @@ void AETHUD::DrawHUD()
     DrawRect(FLinearColor(.012f,.019f,.015f,.72f),SW-315,SH-103,300,90);
     Text(TEXT("EARTHtotaled"),32,24,Bone,1.8f); Text(TEXT("THE LAST SIGNAL"),34,52,Muted,.9f);
     const bool Campaign=S->Wake.Chapter!=ETWake::Missing||S->ArrivalStage!=1;
-    if(S->FreeRoam){
+    const bool RailLead=ETCommandUI::FieldHUD(*this,*P);
+    if(!RailLead&&S->FreeRoam){
         Text(TEXT("FREE ROAM"),32,83,Mint,1.1f);
         if(S->FieldPractice<5)Text(FString::Printf(TEXT("Field practice   %d / %d    K skills    F3 listen"),S->FieldPractice,S->FieldPractice<2?2:5),32,105,Bone,1.01f);
         else Text(TEXT("K skills    J journal    F3 listen"),32,105,Muted,.94f);
-    }else{
+    }else if(!RailLead){
         Text(Campaign?(S->Wake.Chapter==ETWake::Home?TEXT("MEGAWAKE  /  KIT IS HOME"):TEXT("MEGAWAKE  /  FIND KIT")):W->StoryTitle(),32,83,Mint,1.1f);
         Text(Campaign?ETWake::Objective(S->Wake):W->StoryObjective(),32,105,Bone,1.01f);
     }
@@ -277,6 +284,7 @@ void AETHUD::DrawHUD()
         for(const auto& Supply:W->Supplies) {
             float RY=Y+105+N++*Row;
             FString Label=FString::Printf(TEXT("%2d  %s"),S->Inventory.FindRef(Supply.Id),*Supply.Name);
+            if(S->FavoriteKit.Contains(TEXT("use:")+Supply.Id))Label=TEXT("* ")+Label;
             if(Supply.Usable) Button(TEXT("use:")+Supply.Id,Label,X,RY,Width*.44f);
             else Text(Label,X+10,RY+8,Bone,1.05f);
         }
@@ -284,6 +292,7 @@ void AETHUD::DrawHUD()
         for(int32 I=0;I<W->Weapons.Num();++I) {
             float RY=Y+105+I*Row; bool Owned=S->Unlocked.Contains(I);
             FString Label=FString::Printf(TEXT("%s%s"),S->EquippedRelic==INDEX_NONE&&S->Weapon==I?TEXT("> "):TEXT(""),*W->Weapons[I].Name);
+            if(S->FavoriteKit.Contains(FString::Printf(TEXT("equip:%d"),I)))Label=TEXT("* ")+Label;
             if(Owned) Button(FString::Printf(TEXT("equip:%d"),I),Label+FString::Printf(TEXT(" / Mk %d"),P->GunRank(I)),Right,RY,Width*.44f);
             else Text(Label+TEXT(" / undiscovered"),Right+10,RY+8,Muted,.9f);
         }
@@ -331,12 +340,14 @@ void AETHUD::DrawHUD()
         if(P->Panel==TEXT("pause")) {
             const float ControlWidth=FMath::Min(300.f,(Width-24)/3);
             BY=Y+SH*.22f;
-            Button(TEXT("controls"),TEXT("Field guide / F2"),X,Y+54,ControlWidth);
-            Button(TEXT("mods"),TEXT("Mod workshop"),X+ControlWidth+12,Y+54,ControlWidth);
-            Button(TEXT("field-guidance"),S->FreeRoam?TEXT("Kit's trail / Off"):TEXT("Kit's trail / On"),X+2*(ControlWidth+12),Y+54,ControlWidth);
+            const float TopWidth=(Width-36)/4;
+            Button(TEXT("rail-command"),TEXT("Rail command"),X,Y+54,TopWidth);
+            Button(TEXT("controls"),TEXT("Field guide / F2"),X+TopWidth+12,Y+54,TopWidth);
+            Button(TEXT("mods"),TEXT("Mod workshop"),X+2*(TopWidth+12),Y+54,TopWidth);
+            Button(TEXT("field-guidance"),S->FreeRoam?TEXT("Kit's trail / Off"):TEXT("Kit's trail / On"),X+3*(TopWidth+12),Y+54,TopWidth);
             Button(TEXT("view"),FString::Printf(TEXT("View distance / %d m"),S->ViewDistance),X,BY,ControlWidth);
             Button(TEXT("render"),FString::Printf(TEXT("Render detail / %d%%"),S->RenderScale),X+ControlWidth+12,BY,ControlWidth);
-            Button(TEXT("field-display"),S->RetroDisplay?TEXT("Display / PS1"):TEXT("Display / native"),X+2*(ControlWidth+12),BY,ControlWidth);
+            Button(TEXT("field-display"),S->RetroDisplay?TEXT("PS2 / dithered"):TEXT("PS2 / clean"),X+2*(ControlWidth+12),BY,ControlWidth);
             Button(TEXT("alert-volume"),FString::Printf(TEXT("Enemy alerts   %d%%"),S->AlertVolume),X,BY+40,ControlWidth);
             Button(TEXT("alert-captions"),S->AlertCaptions?TEXT("Alert captions   On"):TEXT("Alert captions   Off"),X+ControlWidth+12,BY+40,ControlWidth);
             Button(TEXT("hit-intensity"),FString::Printf(TEXT("Damage flash   %d%%"),S->HitFlashIntensity),X+2*(ControlWidth+12),BY+40,ControlWidth);

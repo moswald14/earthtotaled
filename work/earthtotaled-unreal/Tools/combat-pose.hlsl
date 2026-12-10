@@ -48,4 +48,16 @@ if(Rig<2.5) {
     d.z+=shell*(1.5*sin(t)+strike*5);
 }
 d*=scale;
+// The knees give first, then the upper body folds. As the fall turns horizontal,
+// release the brace and let the limbs settle with the rest of the body.
+if(Frame.w>0.0 && Rig>1.5 && Rig<2.5){
+    float fall=saturate(Frame.w);
+    float brace=smoothstep(0,.29,fall)*(1-smoothstep(.40,.88,fall));
+    float thigh=saturate(1-abs(Local.z-46)/45);
+    float spine=smoothstep(82,153,Local.z);
+    float arm=smoothstep(14,32,abs(Local.y))*smoothstep(67,105,Local.z);
+    d.x+=brace*(25*thigh+15*spine+23*arm);
+    d.y+=brace*side*(arm*14+thigh*3);
+    d.z-=brace*(spine*16+arm*8);
+}
 return float3(Frame.x*d.x-Frame.y*d.y,Frame.y*d.x+Frame.x*d.y,d.z);

@@ -3,6 +3,9 @@
 #include "ETGeology.h"
 #include "ETAgentMovement.h"
 #include "ETCombat.h"
+#include "ETCityBattle.h"
+#include "ETRoadWatch.h"
+#include "ETDeath.h"
 #include "Engine/World.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -29,16 +32,17 @@ AETAgent::AETAgent()
     PrimaryActorTick.bCanEverTick=true; Pivot=CreateDefaultSubobject<USceneComponent>(TEXT("Body")); SetRootComponent(Pivot);
 }
 bool AETAgent::IsMachine() const {return Kind==TEXT("robot")||Kind==TEXT("drone");}
-bool AETAgent::Awake() const {return World&&(WakeEnemy()||FrontUnit||Kind==TEXT("walker")||Kind==TEXT("deer")||World->IsNight());}
+bool AETAgent::Awake() const {return World&&(RoadParty!=INDEX_NONE||WakeEnemy()||FrontUnit||Kind==TEXT("walker")||Kind==TEXT("deer")||World->IsNight());}
 void AETAgent::UpdatePresence(FVector Viewer)
 {
     const double Distance=FVector::DistSquared2D(GetActorLocation(),Viewer);
     const bool Present=Awake()&&Distance<FMath::Square(World->State->ViewDistance*100.+5000.);
     if(!Present){BearWindup=0;SetDroneCharge(0);}
-    if(!Present||Distance>=FMath::Square(14000.)) AlertHold=0;
+    const bool RespondingToCity=TownIndex!=INDEX_NONE&&World->InCity(Viewer)&&ETNav::District(FVector2D(Viewer))==TownCell;
+    if(!Present||(!RespondingToCity&&Distance>=FMath::Square(14000.))) AlertHold=0;
     SetActorHiddenInGame(!Present);
     SetActorEnableCollision(Present);
-    const float Interval=Distance<FMath::Square(9000.)?.04f:Distance<FMath::Square(14000.)?.14f:.85f;
+    const float Interval=Distance<FMath::Square(9000.)?.04f:RespondingToCity||Distance<FMath::Square(14000.)?.14f:.85f;
     SetActorTickInterval(Interval);
     SetActorTickEnabled(Present);
 }
@@ -48,6 +52,7 @@ void AETAgent::Snapshot(FETThreat& Record) const
     Record.Position=GetActorLocation();
     Record.Health=Health;
     Record.AttackCooldown=FMath::Max(0.f,AttackTime);
+    Record.HeadRelease=HeadRelease;
 }
 void AETAgent::Configure(AETWorld* InWorld,const FString& InId,const FString& InKind)
 {
@@ -62,12 +67,15 @@ void AETAgent::Configure(AETWorld* InWorld,const FString& InId,const FString& In
     else if(Kind==TEXT("runner")) Health=52;
     else if(Kind==TEXT("bear")) Health=360;
     else Health=Kind==TEXT("boar")?85:60;
+    const int TownSite=TownIndex>=0&&Kind==TEXT("walker")&&World->State->Conquest.Active?ETConquest::Site(TownCell):INDEX_NONE;
+    if(TownSite>0)Health=ETConquest::WalkerMaxHealth(*World->State,TownSite);
     FullHealth=Health;
     if(const float* Saved=World->State->AgentHealth.Find(Id)) Health=*Saved;
     FString Asset=Kind==TEXT("robot")?TEXT("SM_SupertechWarden"):Kind==TEXT("deer")?TEXT("SM_Deer"):Kind==TEXT("boar")?TEXT("SM_Boar"):TEXT("SM_Wolf");
-    if(Kind==TEXT("walker")) Asset=TEXT("SM_HollowWalker");
+    if(Kind==TEXT("walker")) Asset=(TownIndex>=0?TownIndex%2:FCrc::StrCrc32(*Id)%2)?TEXT("SM_QuayWalker"):TEXT("SM_HollowWalker");
     if(Kind==TEXT("bear")) Asset=TEXT("SM_WoodlandBear");
-    if(Kind==TEXT("drone")) Asset=TEXT("SM_SupertechScout");
+    const bool Detached=Kind==TEXT("drone")&&(Id.EndsWith(TEXT("/shard0"))||Id.EndsWith(TEXT("/shard1")));
+    if(Kind==TEXT("drone")) Asset=Detached?TEXT("SM_WardenHead"):TEXT("SM_SupertechScout");
     if(Kind==TEXT("hive")) {Asset=TEXT("SM_MoltBulwark"); SetActorScale3D(FVector(2.5,2.7,2.4));}
     if(Kind==TEXT("bulwark")) Asset=TEXT("SM_MoltBulwark");
     if(Kind==TEXT("skimmer")) Asset=TEXT("SM_MoltSkimmer");
@@ -77,7 +85,9 @@ void AETAgent::Configure(AETWorld* InWorld,const FString& InId,const FString& In
     M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/EARTHtotaled/Art/")+Asset+TEXT(".")+Asset)));
     World->DressMesh(M,Kind==TEXT("robot")?TEXT("Rust"):TEXT("Hide")); M->SetCollisionProfileName(TEXT("BlockAll")); Parts.Add(M);
     if(Kind==TEXT("bear"))AttachBearLegs();
+    if(TownSite>0)ETWatch::FitWalkerArmor(*this,ETConquest::WalkerProtection(*World->State,TownSite));
     FitMotion();
+    if(Detached)FitHeadFans();
     if(Kind==TEXT("drone")){
         ChargeLamp=NewObject<UStaticMeshComponent>(this);ChargeLamp->SetupAttachment(Pivot);
         ChargeLamp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
@@ -131,7 +141,13 @@ void AETAgent::Fly(float D,AETCharacter* Player,AETAgent* Enemy)
 void AETAgent::Tick(float D)
 {
     Super::Tick(D); if(!Awake()||Health<=0) return;
-    auto Player=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)); if(!Player||!Player->Panel.IsEmpty()) return;
+    auto Player=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)); if(!Player)return;
+    if(RoadParty!=INDEX_NONE){ETRoadWatch::Fight(*this,*Player,D);return;}
+    const bool Watching=Player->Panel==TEXT("rail-watch");
+    if(Watching){
+        if(TownIndex<0||!ETWatch::ObservesBattle(*World,ETConquest::Site(TownCell),*Player))return;
+    }else if(!Player->Panel.IsEmpty())return;
+    if(LiftHead(D))return;
     const FVector PoseFrom=GetActorLocation();bool HoldingStrike=false;
     ON_SCOPE_EXIT {if(!HoldingStrike)GroundWindup=0;PoseMotion(D,PoseFrom);};
     TickImpact(D);
@@ -159,8 +175,11 @@ void AETAgent::Tick(float D)
         return;
     }
     const bool Siege=World->RaidMember(Id);
+    AETCitySoldier* Intercept=ETWatch::BlockingSoldier(*this,*Player);
+    if(Watching&&!Intercept)return;
+    const bool CityAlarm=Intercept||ETWatch::HuntsTownPlayer(*this,*Player);
     PlayerAggro=FMath::Max(0.f,PlayerAggro-D);
-    if(!Siege&&FVector::DistSquared2D(Player->GetActorLocation(),GetActorLocation())>FMath::Square(14000.)){
+    if(!Siege&&!CityAlarm&&FVector::DistSquared2D(Player->GetActorLocation(),GetActorLocation())>FMath::Square(14000.)){
         AlertHold=0;ETAgentMovement::Patrol(*this,D);return;
     }
     const bool Truce=WakeTruce(),Ready=Player->EnemyReacquireTime<=0;
@@ -170,7 +189,7 @@ void AETAgent::Tick(float D)
         if(PlayerAggro<=0)AttackTime=FMath::Max(AttackTime,.55f);
         PlayerAggro=FMath::Max(PlayerAggro,4.f);
     }
-    const bool Hostile=!Truce&&!World->AtRefuge&&(Night||Kind==TEXT("walker")||ETCombat::HostileInDaylight(*this));
+    const bool Hostile=Intercept||(!Truce&&!World->AtRefuge&&(Night||Kind==TEXT("walker")||ETCombat::HostileInDaylight(*this)));
     const bool FocusPlayer=Hostile&&Ready&&(PlayerAggro>0||PlayerD2<FMath::Square(600.));
     AETAgent* Enemy=Siege||Kind==TEXT("walker")||FocusPlayer?nullptr:FindRival(D);
     if(Enemy&&Hostile&&Ready&&PlayerD2<FMath::Square(3800.)&&PlayerD2<FVector::DistSquared(GetActorLocation(),Enemy->GetActorLocation())*.64&&SeesSurvivor(*this,*Player))
@@ -180,6 +199,7 @@ void AETAgent::Tick(float D)
     }
     if(Kind==TEXT("drone")||Kind==TEXT("skimmer")) {Fly(D,Player,Enemy); return;}
     AActor* Target=Enemy?static_cast<AActor*>(Enemy):Player;
+    if(Intercept) Target=Intercept;
     if(Siege) {
         auto* Relay=World->LiveBuilds.FindRef(World->State->RaidCore).Get();
         if(!Relay) {UpdateAlert(false,false,D);return;}
@@ -187,11 +207,11 @@ void AETAgent::Tick(float D)
     }
     FVector P=GetActorLocation(), To=Target->GetActorLocation()-P; To.Z=0; float Distance=To.Size();
     const bool Staging=Siege&&World->State->RaidStage==1;
-    if((Staging&&Distance<1750)||Distance>14000) {UpdateAlert(false,false,D);return;}
+    if((Staging&&Distance<1750)||(!CityAlarm&&Distance>14000)) {UpdateAlert(false,false,D);return;}
     FCollisionQueryParams Params; Params.AddIgnoredActor(this); FHitResult Sight;
     const bool Robot=Kind==TEXT("robot"), Flee=Kind==TEXT("deer"), Brood=IsBrood(), Spitter=Kind==TEXT("spitter");
     const FVector Eye=P+FVector(0,0,Robot?120:65);
-    const FVector Aim=Enemy?Enemy->AimPoint():Target->GetActorLocation();
+    const FVector Aim=Enemy?Enemy->AimPoint():Target->GetActorLocation()+FVector(0,0,Intercept?90:0);
     bool Clear=!GetWorld()->LineTraceSingleByChannel(Sight,Eye,Aim,ECC_Visibility,Params)||Sight.GetActor()==Target;
     auto* Cover=Cast<AETConstruction>(Sight.GetActor());
     const bool Bear=Kind==TEXT("bear");
@@ -199,7 +219,7 @@ void AETAgent::Tick(float D)
     if(Responding&&Clear&&Distance<8000)PlayerAggro=FMath::Max(PlayerAggro,4.f);
     const float Engage=Responding?14000:Bear?(PlayerAggro>0?6500:2900):Kind==TEXT("walker")?9500:Robot?6000:Brood?5200:Flee?2200:1800;
     const bool Heard=!Flee&&Target==Player&&(PlayerAggro>0||Distance<1200);
-    const bool Pursuing=Distance<Engage&&(Clear||Heard||Managed||TownIndex!=INDEX_NONE||Cover||Enemy);
+    const bool Pursuing=CityAlarm||(Distance<Engage&&(Clear||Heard||Managed||TownIndex!=INDEX_NONE||Cover||Enemy));
     const bool CanEngage=Target!=Player||Player->EnemyReacquireTime<=0;
     UpdateAlert(!Flee&&CanEngage&&(Pursuing||(Bear&&BearWindup>0)),Target==Player,D);
     if(Bear&&BearSwipe(*Player,D,Clear))return;
@@ -211,6 +231,7 @@ void AETAgent::Tick(float D)
     FVector Direction;
     if(Pursuing) Direction=To.GetSafeNormal()*(Flee?-1:1);
     else Direction=(Home+FVector(FMath::Cos(Phase*.15f)*800,FMath::Sin(Phase*.15f)*800,0)-P).GetSafeNormal2D();
+    if(CityAlarm&&!Clear&&Distance>3300.)Direction=ETWatch::AlongStreet(TownCell,P,Target->GetActorLocation());
     if(Brood&&!Spitter&&Distance>460) Direction=(Direction+FVector(-Direction.Y,Direction.X,0)*.29*FMath::Sin(Phase+double(GetTypeHash(Id)%9))).GetSafeNormal2D();
     const float Speed=Bear?(Clear&&Distance<Engage?510:132):Staging?55:Kind==TEXT("walker")?170:Kind==TEXT("bulwark")?245:Robot?215:Flee?(Pursuing?475:95):Spitter?230:Brood?395:260;
     if((Distance>(Robot?1800:Spitter?850:145)||Flee)||!Clear)
@@ -240,7 +261,8 @@ void AETAgent::Tick(float D)
         else if(Spitter||Robot) {
             if(auto* Bolt=GetWorld()->SpawnActor<AETEnemyBolt>(Eye,(Aim-Eye).Rotation())) Bolt->Launch(this,Aim,Spitter);
             if(Spitter) AttackTime=2.5f;
-        } else if(Enemy&&Clear) Enemy->TakeDamage(Kind==TEXT("bulwark")?28:16,FDamageEvent(),nullptr,this);
+        } else if(Intercept&&Clear) Intercept->Hit(ETConquest::WalkerDamage,To.GetSafeNormal());
+        else if(Enemy&&Clear) Enemy->TakeDamage(Kind==TEXT("bulwark")?28:16,FDamageEvent(),nullptr,this);
         else if(Cover||Target!=Player) World->HitBuild(Cover?Cover:Cast<AETConstruction>(Target),Kind==TEXT("bulwark")?25:14);
         else Player->TakeDamage(Kind==TEXT("bulwark")?23:Kind==TEXT("boar")?19:Brood?10:14,FDamageEvent(),nullptr,this);
     }
@@ -283,7 +305,19 @@ float AETAgent::TakeDamage(float Amount,const FDamageEvent& Event,AController*,A
         if(!WakeTruce()&&!World->AtRefuge)PlayerAggro=FrontUnit?ReturnFireTime:3.5f;
         World->State->ShieldDelay=10.f;
     }
-    if(Managed) {if(auto* R=World->State->Threats.Find(Id)) R->Health=Health;}
+    if(RoadParty!=INDEX_NONE){
+        auto& Road=ETRoadWatch::Contact(World->State->Conquest,RoadParty!=0);
+        if(Health>0)Road.Health=Health;
+        else{
+            if(Road.Called)if(auto* Nearby=Cast<AETCharacter>(UGameplayStatics::GetPlayerPawn(this,0));Nearby&&
+                FVector::DistSquared2D(Nearby->GetActorLocation(),GetActorLocation())<FMath::Square(25000.)){
+                World->Say(TEXT("Watch / road clear"));
+                if(!World->HasSubtitle()&&World->SpeechQueue.IsEmpty()&&!World->PreparingWords)World->Speak(TEXT("wakewatchclear"));
+                else World->SpeechQueue.Emplace(FString(),TEXT("wakewatchclear"));
+            }
+            Road={};World->RoadPatrols[RoadParty].Reset();
+        }
+    }else if(Managed) {if(auto* R=World->State->Threats.Find(Id)) R->Health=Health;}
     else if(!FrontUnit) World->State->AgentHealth.Add(Id,Health);
     if(Health<=0)
     {
@@ -291,7 +325,7 @@ float AETAgent::TakeDamage(float Amount,const FDamageEvent& Event,AController*,A
         if(FrontUnit) {
             World->FrontUnits.Remove(Id); World->State->FrontLosses.Add(Id,World->State->Elapsed+32.f+GetTypeHash(Id)%19);
         } else if(Managed) {World->State->Threats.Remove(Id); World->LiveThreats.Remove(Id);}
-        else {if(TownIndex==INDEX_NONE) World->State->Consumed.Add(Id); World->State->AgentHealth.Remove(Id);}
+        else if(RoadParty==INDEX_NONE){if(TownIndex==INDEX_NONE) World->State->Consumed.Add(Id); World->State->AgentHealth.Remove(Id);}
         if(TownIndex!=INDEX_NONE) World->WalkerFell(this);
         const bool Robot=Kind==TEXT("robot"),Hive=Kind==TEXT("hive");
         if(Credited&&P) {
@@ -300,6 +334,7 @@ float AETAgent::TakeDamage(float Amount,const FDamageEvent& Event,AController*,A
             else P->AddXP(Hive?95:Kind==TEXT("bear")?65:Robot?35:Kind==TEXT("drone")?8:20);
         }
         if(P) P->RecordHostileKill(*this,Credited);
+        ETDeath::Fall(*this,Kind,FlinchVelocity);
         if(Robot) World->SplitRobot(this);
         World->SpillLoot(this,Credited);
         if(Hive) {World->State->Consumed.Add(Id); World->State->RaidWait+=90; World->Say(TEXT("Bug nest cleared / ore spilled from the chamber"));}

@@ -1,8 +1,14 @@
 newmtl Bark
 Kd 0.5 0.5 0.5
+newmtl BootLeather
+Kd 0.5 0.5 0.5
 newmtl Canvas
 Kd 0.5 0.5 0.5
 newmtl DarkMetal
+Kd 0.5 0.5 0.5
+newmtl Hide
+Kd 0.5 0.5 0.5
+newmtl IndigoWool
 Kd 0.5 0.5 0.5
 newmtl Pallor
 Kd 0.5 0.5 0.5

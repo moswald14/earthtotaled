@@ -1,6 +1,7 @@
 #include "ETGame.h"
 #include "ETLandfall.h"
 #include "ETSaveDisk.h"
+#include "ETGamepad.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
@@ -102,7 +103,9 @@ void AETCharacter::Slots()
 void AETCharacter::SlotAction(const FString& Id)
 {
     if(Id==TEXT("slot-back")) {
-        PendingImport=nullptr; PendingSlotAction.Empty();ArchiveDraftReady=false;
+        ChoosingNewSlot=false;
+        PendingImport=nullptr; PendingSlotAction.Empty();
+        ArchiveDraftReady=false;
         if(SlotOrigin==TEXT("pause")) {Panel.Empty(); Pause();} else Title();
         return;
     }
@@ -116,6 +119,15 @@ void AETCharacter::SlotAction(const FString& Id)
         FPaths::MakePlatformFilename(TestFolder);
     }
     auto Pick=[&](bool Write){
+        if(TestFolder.IsEmpty()&&ETGamepad::UsingGamepad(*this)){
+            const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Transfers"));
+            IFileManager::Get().MakeDirectory(*Dir,true);
+            const FString File=Dir/FString::Printf(TEXT("EARTHtotaled-slot-%02d.etsave"),SelectedSlot);
+            if(!Write&&!FPaths::FileExists(File)){
+                SlotMessage=TEXT("No controller transfer for this slot. Export a survivor first, or place its .etsave in Saved/Transfers.");return FString();
+            }
+            return File;
+        }
         FString Path=PickFile(Write,SelectedSlot,TestFolder);
         if(!TestFolder.IsEmpty()&&!Path.IsEmpty()&&!FPaths::IsSamePath(Path,FPaths::Combine(TestFolder,TEXT("Transfer survivor.etsave")))) {
             SlotMessage=TEXT("Test transfer must remain in its disposable save directory."); Path.Empty();
@@ -153,7 +165,8 @@ void AETCharacter::SlotAction(const FString& Id)
     UETSave* Source=Op==TEXT("slot-copy")?World->State:PendingImport;
     if(Op==TEXT("slot-new")) {
         Source=NewObject<UETSave>(this); Source->ArrivalStage=0; Source->RetroDisplay=false; Source->ModernDay=true; Source->ClockOffset=ETDay::At(9); Source->SeedNewWorld(World->Review||World->FrontierQA,World->State->Seed); Source->LandscapeEdition=1; Source->BuildStock=0;
-        auto* Old=World->State; Source->FreeRoam=Old->FreeRoam; Source->MusicVolume=Old->MusicVolume; Source->MusicMuted=Old->MusicMuted; Source->JazzSource=Old->JazzSource; Source->JazzTrack=Old->JazzTrack; Source->WeatherVolume=Old->WeatherVolume;
+        auto* Old=World->State; Source->FreeRoam=ChoosingNewSlot?PendingFreeStart:Old->FreeRoam;
+        Source->MusicVolume=Old->MusicVolume; Source->MusicMuted=Old->MusicMuted; Source->JazzSource=Old->JazzSource; Source->JazzTrack=Old->JazzTrack; Source->WeatherVolume=Old->WeatherVolume;
         Source->LookSensitivity=Old->LookSensitivity;Source->SightSensitivity=Old->SightSensitivity;Source->ToggleSights=Old->ToggleSights;Source->LightAimAssist=Old->LightAimAssist;
         Source->InvertLook=Old->InvertLook;
         Source->RetroDisplay=Old->RetroDisplay; Source->RenderScale=Old->RenderScale; Source->HasRingDisplay=true; Source->ViewDistance=Old->ViewDistance;
@@ -166,6 +179,12 @@ void AETCharacter::SlotAction(const FString& Id)
             Source->Seed=ArchiveDraftSeed;Source->FreeRoam=ArchiveDraftExplore;
             Source->ArchiveName=ArchiveDraftName.Left(36);Source->HasArchiveLocation=true;
             Source->ArchiveLatitude=float(Location.Lat);Source->ArchiveLongitude=float(Location.Lon);
+            // Choose a landing point on the open Shelter 09 approach. Later loads use the actual checkpoint.
+            const double Angle=FMath::DegreesToRadians(Location.Lon);
+            const double Radius=FMath::Lerp(120.,400.,(Location.Lat+80.)/160.);
+            Source->Position+=FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0);
+            Source->WinchAnchor=Source->Position;
+            Source->View.Yaw=FMath::RadiansToDegrees(FMath::Atan2(-Source->Position.Y,-Source->Position.X));
         }
     }
     if(!StoreSlot(Source,SelectedSlot)) {SlotMessage=TEXT("Could not write the slot. Check available storage."); PendingSlotAction.Empty(); PendingImport=nullptr;ArchiveDraftReady=false; return;}

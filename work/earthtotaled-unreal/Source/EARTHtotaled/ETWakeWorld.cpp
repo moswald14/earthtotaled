@@ -66,11 +66,11 @@ void AETWorld::RefreshWake() {
         int Visited=(S.Chapter>=FirstHerd?1<<CaseFold:0)|(S.Chapter>=Dispatch||S.Seat==Car?1<<DashFold:0)|((S.Silenced|S.Retuned)?1<<Carrier:0);
         S.TrailHeard|=Visited&~S.TrailFound;S.TrailFound|=Visited;
     }
-    Node("thrum","thrum",0,TEXT("Thrum / listen for Kit"),TEXT("SM_MoltSpitter"),.92,S.Chapter<=Triage);
+    Node("thrum","thrum",0,TEXT("Thrum / listen for Kit"),TEXT("SM_ThrumGuide"),.92,S.Chapter<=Triage);
     Node("band","band",0,TEXT("Examine the evacuation wristband"),TEXT("SM_FieldKit"),.55,S.Chapter==Triage,FVector(0,0,15));
-    Node("herd","herd",0,TEXT("Thrum / guide the crossing herd"),TEXT("SM_MoltSpitter"),.98,S.Chapter==FirstHerd);
+    Node("herd","herd",0,TEXT("Thrum / guide the crossing herd"),TEXT("SM_ThrumGuide"),.98,S.Chapter==FirstHerd);
     Node("glade0","glade",0,TEXT("Quiet glade / settle the first herd"),TEXT("SM_Sign"),1,S.Chapter>=FirstHerd&&S.Chapter<Home);
-    Node("garage","garage",0,TEXT("SALT-7 / roadside motor pool"),TEXT("SM_Robot"),1,S.Chapter>=FirstHerd);
+    Node("garage","garage",0,TEXT("SALT-7 / roadside motor pool"),TEXT("SM_SaltMechanic"),1,S.Chapter>=FirstHerd);
     Node("tracks","tracks",0,TEXT("Examine the crossing's hoofprint pattern"),TEXT("SM_HoofReplay"),1.55,S.Chapter>=FirstHerd);
     if(S.Chapter==Home)if(auto* Tracks=WakeObjects.FindRef("tracks"))Tracks->Mesh->SetMaterial(0,Material(TEXT("Ground")));
     Node("fernfold","fernfold",0,TEXT("Inspect the folded candy wrapper"),TEXT("SM_KitFold"),1.65,S.Chapter>=FirstHerd,FVector(0,0,23));
@@ -83,19 +83,19 @@ void AETWorld::RefreshWake() {
         Node(Numbered(TEXT("glade"),I),"glade",I,Done?TEXT("Restored herd / safe building ground"):TEXT("Glade receiver / guide or calibrate"),TEXT("SM_Sign"),1,S.Chapter>=Surveys);
         if(auto* A=WakeObjects.FindRef(Numbered(TEXT("glade"),I)))A->Label=Done?TEXT("Restored herd / safe building ground"):TEXT("Glade receiver / guide or calibrate");
     }
-    Node("runway","runway",0,TEXT("Thrum / clear runway growth"),TEXT("SM_MoltRunner"),1,S.Chapter>=Runway&&S.Chapter<=Flight);
-    Node("hangar","hangar",0,TEXT("SALT-7 / Hollow Field hangar"),TEXT("SM_Robot"),1,S.Chapter>=Runway);
+    Node("runway","runway",0,TEXT("Thrum / clear runway growth"),TEXT("SM_ThrumGuide"),1,S.Chapter>=Runway&&S.Chapter<=Flight);
+    Node("hangar","hangar",0,TEXT("SALT-7 / Hollow Field hangar"),TEXT("SM_SaltMechanic"),1,S.Chapter>=Runway);
     Node("field1","field1",0,TEXT("Crown Field / call aircraft"),TEXT("SM_CrossingSignal"),.8,(S.Airfields&2)!=0);
     Node("vault","vault",0,TEXT("Meet your friends / MegaWAKE vault"),TEXT("SM_Relay"),1.15,S.Chapter>=Vault&&S.Chapter<Home);
     Node("juice","juice",0,TEXT("Thrum's glowing MORPHING JUICE"),TEXT("SM_Core"),.88,S.Chapter==Vault,FVector(0,0,98));
     Node("frame","frame",0,TEXT("SALT-7's unoccupied Supertech frame"),TEXT("SM_SupertechWarden"),1,S.Chapter==Vault);
     Node("burrow","burrow",0,TEXT("Root seam / burrow into custody"),TEXT("SM_BellowsHive"),.24,S.Chapter==Passage&&S.Body==Bug);
     Node("gate","gate",0,TEXT("Freight gate / authorize entry"),TEXT("SM_ElectronicsCase"),1,S.Chapter==Passage&&S.Body==Frame,FVector(0,0,50));
-    Node("kit","cell",0,TEXT("Kit Venn / open custody cell"),TEXT("SM_Contact"),.73,S.Chapter==Cell||S.Chapter==Escort);
+    Node("kit","cell",0,TEXT("Kit Venn / open custody cell"),TEXT("SM_KitVenn"),.73,S.Chapter==Cell||S.Chapter==Escort);
     if(First&&S.Chapter==Escort&&!S.EscortPosition.IsNearlyZero())if(auto* Kid=WakeObjects.FindRef("kit"))Kid->SetActorLocation(S.EscortPosition);
     Node("evac","evac",0,TEXT("Evacuation beacon / get Kit clear"),TEXT("SM_CrossingSignal"),.8,S.Chapter>=Escort);
     Node("strike","strike",0,TEXT("Sunseed / end the MegaWAKE operation"),TEXT("SM_Relay"),1,S.Chapter==Strike);
-    Node("home","home",0,TEXT("Kit Venn / the morning after"),TEXT("SM_Contact"),.73,S.Chapter==Home);
+    Node("home","home",0,TEXT("Kit Venn / the morning after"),TEXT("SM_KitVenn"),.73,S.Chapter==Home);
     Node("homebug","home",0,TEXT("Thrum / the new refuge"),TEXT("SM_MoltSpitter"),.82,S.Chapter==Home,FVector(-540,580,0));
     Node("homesalt","home",0,TEXT("SALT-7 / rebuilding crew"),TEXT("SM_Robot"),1,S.Chapter==Home,FVector(-325,785,0));
     auto Decor=[&](const TCHAR* Asset,const TCHAR* Mat,FVector At,FVector Scale,FRotator R=FRotator::ZeroRotator){

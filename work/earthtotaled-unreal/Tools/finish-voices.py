@@ -41,6 +41,11 @@ for line in lines:
         for i in range(len(values)):
             echo=source[i-delay] if i>=delay else 0
             values[i]=source[i]*.86+echo*.1+source[i]*math.sin(i*math.tau*43/22050)*.12
+    if line.get('radio'):
+        low=body=0.
+        for i,x in enumerate(values):
+            low+=.05*(x-low);body+=.57*((x-low)-body)
+            values[i]=.88*math.tanh(1.8*body)
     fade=220
     for i in range(min(fade,len(values))):
         values[i]*=i/fade

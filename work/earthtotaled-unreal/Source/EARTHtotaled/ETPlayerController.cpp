@@ -24,6 +24,8 @@ namespace
         EKeys::Gamepad_DPad_Up,EKeys::Gamepad_DPad_Down,
         EKeys::Gamepad_DPad_Left,EKeys::Gamepad_DPad_Right
     };
+    const TCHAR* const PadNames[]={TEXT("A"),TEXT("B"),TEXT("X"),TEXT("Y"),TEXT("LB"),TEXT("RB"),TEXT("LT"),TEXT("RT"),TEXT("View"),TEXT("Menu"),TEXT("L3"),TEXT("R3"),TEXT("D-Up"),TEXT("D-Down"),TEXT("D-Left"),TEXT("D-Right")};
+    const TCHAR* const ActionNames[]={TEXT("Jump / brake / climb"),TEXT("Crouch / descend"),TEXT("Interact / exit vehicle"),TEXT("Next weapon / piece"),TEXT("Field tools"),TEXT("Reload / rotate / engine"),TEXT("Aim / survey"),TEXT("Fire / use tool"),TEXT("Inventory"),TEXT("Pause"),TEXT("Sprint"),TEXT("Flashlight"),TEXT("Map"),TEXT("Journal"),TEXT("Medkit"),TEXT("Water")};
     int KeyIndex(FKey Key)
     {
         for(int I=0;I<UE_ARRAY_COUNT(PadKeys);++I)if(PadKeys[I]==Key)return I;
@@ -47,8 +49,16 @@ public:
     virtual const TCHAR* GetDebugName() const override {return TEXT("EARTHtotaled input hints");}
     virtual bool HandleKeyDownEvent(FSlateApplication&,const FKeyEvent& E) override
     {
-        if(auto* PC=Owner.Get())if(!E.IsRepeat())PC->NoteInput(E.GetKey(),E.GetInputDeviceId());
+        if(auto* PC=Owner.Get()){
+            if(PC->RoutePadEvent(E.GetKey(),true,E.IsRepeat(),E.GetInputDeviceId()))return true;
+            if(!E.IsRepeat())PC->NoteInput(E.GetKey(),E.GetInputDeviceId());
+        }
         return false;
+    }
+    virtual bool HandleKeyUpEvent(FSlateApplication&,const FKeyEvent& E) override
+    {
+        auto* PC=Owner.Get();
+        return PC&&PC->RoutePadEvent(E.GetKey(),false,false,E.GetInputDeviceId());
     }
     virtual bool HandleAnalogInputEvent(FSlateApplication&,const FAnalogInputEvent& E) override
     {
@@ -77,10 +87,17 @@ AETPlayerController::AETPlayerController()
     bShouldPerformFullTickWhenPaused=true;
 }
 
+void StartArchiveTrial();
+
 void AETPlayerController::BeginPlay()
 {
     Super::BeginPlay();
     if(!IsLocalController())return;
+    StartArchiveTrial();
+    bool ValidLayout=GameplayLayout.Num()==UE_ARRAY_COUNT(PadKeys);
+    for(int32 Action=0;ValidLayout&&Action<UE_ARRAY_COUNT(PadKeys);++Action)
+        ValidLayout=GameplayLayout.Contains(Action);
+    if(!ValidLayout){GameplayLayout.Reset();for(int32 Action=0;Action<UE_ARRAY_COUNT(PadKeys);++Action)GameplayLayout.Add(Action);}
     GamepadLookSpeed=FMath::Clamp(GamepadLookSpeed,40.f,240.f);
     GamepadDeadZone=FMath::Clamp(GamepadDeadZone,.08f,.4f);
     ConnectionHandle=IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddUObject(
@@ -164,6 +181,44 @@ void AETPlayerController::NoteInput(FKey Key,FInputDeviceId Device,float Amount)
     if(auto* P=Survivor())bShowMouseCursor=!P->Panel.IsEmpty()&&!Pad;
 }
 
+bool AETPlayerController::RoutePadEvent(FKey Key,bool Pressed,bool Repeat,FInputDeviceId Device)
+{
+    auto* P=Survivor();
+    if(!IsLocalController()||!P||!P->World||P->Panel.IsEmpty()||KeyIndex(Key)==INDEX_NONE)return false;
+    if(!FSlateApplication::Get().IsActive()||!GEngine||!GEngine->GameViewport)return false;
+    auto GameWindow=GEngine->GameViewport->GetWindow();
+    if(GameWindow.IsValid()&&FSlateApplication::Get().GetActiveTopLevelWindow()!=GameWindow)return false;
+    if(Device.IsValid()){
+        const auto User=IPlatformInputDeviceMapper::Get().GetUserForInputDevice(Device);
+        if(User.IsValid()&&User!=GetPlatformUserId())return false;
+    }
+    if(!Repeat){NoteInput(Key,Device);if(Pressed)PadPressed(Key);else PadReleased(Key);}
+    return true;
+}
+
+FString AETPlayerController::BindingLabel(int32 Action) const
+{
+    const int32 Physical=GameplayLayout.Find(Action);
+    return Physical!=INDEX_NONE ? FString::Printf(TEXT("%s   /   %s"),PadNames[Physical],ActionNames[Action]) : FString();
+}
+FString AETPlayerController::GameplayHint(const FString& Message) const
+{
+    FString Out;
+    for(int32 Start=0;Start<Message.Len();){
+        if(!FChar::IsAlnum(Message[Start])){Out.AppendChar(Message[Start++]);continue;}
+        int32 End=Start+1;
+        while(End<Message.Len()&&(FChar::IsAlnum(Message[End])||Message[End]==TEXT('-')))++End;
+        FString Word=Message.Mid(Start,End-Start);
+        for(int32 I=0;I<UE_ARRAY_COUNT(PadNames);++I)if(Word.Equals(PadNames[I],ESearchCase::CaseSensitive)){
+            const int32 Physical=GameplayLayout.Find(I);
+            if(Physical!=INDEX_NONE)Word=PadNames[Physical];
+            break;
+        }
+        Out+=Word;Start=End;
+    }
+    return Out;
+}
+
 void AETPlayerController::ReleaseHeldInput(bool ResetButtons)
 {
     if(auto* P=Survivor()){
@@ -181,6 +236,7 @@ void AETPlayerController::ReleaseHeldInput(bool ResetButtons)
 void AETPlayerController::NotifyPanelChanged()
 {
     auto* P=Survivor();if(!P||P->Panel==LastPanel)return;
+    if(P->Panel!=TEXT("gamepad-settings")){EditingLayout=false;AwaitingBinding=INDEX_NONE;}
     LastPanel=P->Panel;
     ReleaseHeldInput();
     bShowMouseCursor=!P->Panel.IsEmpty()&&!bUsingGamepad;
@@ -199,7 +255,24 @@ void AETPlayerController::Navigate(int Step)
 {
     auto* P=Survivor();if(!P||P->Panel.IsEmpty()||P->Panel==TEXT("map"))return;
     EnsureMenuFocus();
-    if(Step<0)P->PreviousChoice();else if(Step>0)P->NextChoice();
+    auto* H=Cast<AETHUD>(GetHUD());
+    if(!H)return;
+    const auto* Origin=H->ChoiceCenters.Find(H->SpokenFocus);
+    const bool Horizontal=FMath::Abs(Step)==2;
+    const FVector2D Axis=Horizontal?FVector2D(FMath::Sign(Step),0):FVector2D(0,FMath::Sign(Step));
+    const TPair<FName,FString>* Best=nullptr;
+    double Score=TNumericLimits<double>::Max();
+    if(Origin)for(const auto& Choice:H->SpokenChoices){
+        const auto* Point=H->ChoiceCenters.Find(Choice.Key);if(!Point)continue;
+        const FVector2D D=*Point-*Origin;
+        const double Forward=FVector2D::DotProduct(D,Axis);
+        if(Forward<1.)continue;
+        const double Across=FMath::Abs(Horizontal?D.Y:D.X);
+        const double Cost=Forward+Across*2.5+Across*Across/Forward;
+        if(Cost<Score){Score=Cost;Best=&Choice;}
+    }
+    if(Best){H->SpokenFocus=Best->Key;P->World->StopDialogue();P->World->QueueWords(TEXT("Suit"),Best->Value);}
+    else if(Step<0)P->PreviousChoice();else P->NextChoice();
 }
 
 void AETPlayerController::PadPressed(FKey Key)
@@ -210,6 +283,11 @@ void AETPlayerController::PadPressed(FKey Key)
     if(Index==INDEX_NONE||!Buttons.Press(unsigned(Index)))return;
     NoteInput(Key,ActiveGamepad);
     if(bRequirePadNeutral)return;
+    if(P->Panel==TEXT("gamepad-settings")&&AwaitingBinding!=INDEX_NONE){
+        const int32 Old=GameplayLayout.Find(AwaitingBinding);
+        if(GameplayLayout.IsValidIndex(Old)){GameplayLayout.Swap(Old,Index);SaveConfig();}
+        AwaitingBinding=INDEX_NONE;Buttons.Transition();return;
+    }
     EnsureMenuFocus();
     if(P->Panel==TEXT("map")){MapButton(Key);return;}
     if(!P->Panel.IsEmpty()){
@@ -218,21 +296,24 @@ void AETPlayerController::PadPressed(FKey Key)
         else if(Key==EKeys::Gamepad_FaceButton_Top)P->HearContext();
         else if(Key==EKeys::Gamepad_Special_Left){if(!P->IsTitleScreen())P->ClosePanel();}
         else if(Key==EKeys::Gamepad_FaceButton_Left){
-            if(P->IsTitleScreen())if(auto* H=Cast<AETHUD>(GetHUD()))H->TitleSelectCenter();
+            if(P->Panel==TEXT("inventory"))HandleMenuAction(TEXT("pad-favorite-focus"));
+            else if(P->IsTitleScreen())if(auto* H=Cast<AETHUD>(GetHUD()))H->TitleSelectCenter();
         }
         else if(Key==EKeys::Gamepad_LeftShoulder||Key==EKeys::Gamepad_RightShoulder){
             const int Step=Key==EKeys::Gamepad_LeftShoulder?-1:1;
             if(P->IsTitleScreen()) {if(auto* H=Cast<AETHUD>(GetHUD()))H->TitleSelectAdjacent(Step);}
-            else Navigate(Step);
+            else if(Step<0)P->PreviousChoice();else P->NextChoice();
         }
         else if(Key==EKeys::Gamepad_DPad_Up||Key==EKeys::Gamepad_DPad_Left||
                 Key==EKeys::Gamepad_DPad_Down||Key==EKeys::Gamepad_DPad_Right){
-            const int Step=Key==EKeys::Gamepad_DPad_Up||Key==EKeys::Gamepad_DPad_Left?-1:1;
+            const int Step=Key==EKeys::Gamepad_DPad_Left?-2:Key==EKeys::Gamepad_DPad_Right?2:Key==EKeys::Gamepad_DPad_Up?-1:1;
             if(NavigationRepeat.Step(Step,FPlatformTime::Seconds()))Navigate(Step);
         }
         return;
     }
     if(P->World->State->Health<=0||UGameplayStatics::IsGamePaused(this))return;
+    if(!GameplayLayout.IsValidIndex(Index))return;
+    Key=PadKeys[GameplayLayout[Index]];
     if(Key==EKeys::Gamepad_FaceButton_Bottom)P->JumpPress();
     else if(Key==EKeys::Gamepad_FaceButton_Right){if(P->Building)P->StopBuilding();else P->CrouchLoot();}
     else if(Key==EKeys::Gamepad_FaceButton_Left)P->Interact();
@@ -264,7 +345,8 @@ void AETPlayerController::RouteMapGamepadKey(FKey Key,bool Pressed)
 void AETPlayerController::PadReleased(FKey Key)
 {
     const int Index=KeyIndex(Key);if(Index!=INDEX_NONE)Buttons.Release(unsigned(Index));
-    auto* P=Survivor();if(!P)return;
+    auto* P=Survivor();if(!P||!P->Panel.IsEmpty()||!GameplayLayout.IsValidIndex(Index))return;
+    Key=PadKeys[GameplayLayout[Index]];
     if(Key==EKeys::Gamepad_FaceButton_Bottom)P->JumpRelease();
     else if(Key==EKeys::Gamepad_FaceButton_Right)P->ReleaseLoot();
     else if(Key==EKeys::Gamepad_RightTrigger)P->FireStop();
@@ -299,11 +381,12 @@ void AETPlayerController::PlayerTick(float DeltaTime)
             P->PanMap(FVector2D(-Move.X,Move.Y)*Chart.Size.Y*.75*UIDelta,Chart);
             return;
         }
-        int Direction=FMath::Abs(Move.Y)>.5f?(Move.Y>0?-1:1):FMath::Abs(Move.X)>.5f?(Move.X>0?1:-1):0;
+        int Direction=FMath::Abs(Move.Y)>.5f?(Move.Y>0?-1:1):FMath::Abs(Move.X)>.5f?(Move.X>0?2:-2):0;
         const auto Held=Buttons.Held&~Buttons.Blocked;
-        const bool Prev=(Held&(1u<<12))||(Held&(1u<<14));
-        const bool Next=(Held&(1u<<13))||(Held&(1u<<15));
-        if(Prev!=Next)Direction=Prev?-1:1;
+        if(Held&(1u<<12))Direction=-1;
+        else if(Held&(1u<<13))Direction=1;
+        else if(Held&(1u<<14))Direction=-2;
+        else if(Held&(1u<<15))Direction=2;
         if(const int Step=NavigationRepeat.Step(Direction,Now))Navigate(Step);
         if(P->IsTitleScreen()&&(Look.X||Look.Y))if(auto* H=Cast<AETHUD>(GetHUD()))
             H->TitleRotate(ETControllerMath::LookDegrees(Look.X,65,UIDelta),ETControllerMath::LookDegrees(Look.Y,45,UIDelta));
@@ -364,7 +447,7 @@ void AETPlayerController::OpenUtilities()
 void AETPlayerController::OpenControllerSettings()
 {
     auto* P=Survivor();if(!P||!P->World)return;
-    SettingsOrigin=P->Panel;
+    EditingLayout=false;AwaitingBinding=INDEX_NONE;SettingsOrigin=P->Panel;
     P->OpenPanel(TEXT("gamepad-settings"),TEXT("XBOX CONTROLLER"),TEXT("Adjust stick speed, drift filtering and aiming. Settings are saved on this PC."));
 }
 
@@ -405,6 +488,15 @@ bool AETPlayerController::HandleMenuAction(const FString& Id)
         return false;
     }
     if(P->Panel==TEXT("gamepad-settings")){
+        if(Id==TEXT("pad-remap")){EditingLayout=true;return true;}
+        if(Id.StartsWith(TEXT("pad-bind-"))&&EditingLayout){
+            const int32 Action=FCString::Atoi(*Id.Mid(9));
+            if(GameplayLayout.Contains(Action))AwaitingBinding=Action;
+            return true;
+        }
+        if(EditingLayout&&(Id==TEXT("pad-back")||Id==TEXT("resume"))){
+            EditingLayout=false;AwaitingBinding=INDEX_NONE;return true;
+        }
         if(Id==TEXT("pad-back")||Id==TEXT("resume")){
             const FString Origin=SettingsOrigin;SettingsOrigin.Empty();P->Panel.Empty();
             if(Origin==TEXT("gamepad"))P->OpenPanel(TEXT("gamepad"),TEXT("FIELD TOOLS"),TEXT("Choose an action. D-pad or left stick selects. A uses it. B returns."));
@@ -418,9 +510,26 @@ bool AETPlayerController::HandleMenuAction(const FString& Id)
         else if(Id==TEXT("pad-dead-up"))GamepadDeadZone=FMath::Min(.4f,GamepadDeadZone+.02f);
         else if(Id==TEXT("pad-invert"))bInvertGamepadY=!bInvertGamepadY;
         else if(Id==TEXT("pad-aim")){bToggleGamepadAim=!bToggleGamepadAim;P->Aiming=false;}
-        else if(Id==TEXT("pad-reset")){GamepadLookSpeed=120;GamepadDeadZone=.18f;bInvertGamepadY=bToggleGamepadAim=false;}
+        else if(Id==TEXT("pad-reset")){GamepadLookSpeed=120;GamepadDeadZone=.18f;bInvertGamepadY=bToggleGamepadAim=false;for(int32 I=0;I<GameplayLayout.Num();++I)GameplayLayout[I]=I;}
         else return false;
         SaveConfig();return true;
+    }
+    if(P->Panel==TEXT("inventory")&&Id==TEXT("pad-favorite-focus")){
+        auto* H=Cast<AETHUD>(GetHUD());if(!H)return true;
+        const FString Action=H->SpokenFocus.ToString();
+        if(!Action.StartsWith(TEXT("equip:"))&&!Action.StartsWith(TEXT("use:")))return true;
+        auto& List=P->World->State->FavoriteKit;
+        if(List.Contains(Action))List.Remove(Action);else if(List.Num()<32)List.Add(Action);
+        P->World->Save();return true;
+    }
+    if(P->Panel==TEXT("gamepad-favorites")&&Id.StartsWith(TEXT("kit-"))){
+        const FString Use=Id.Mid(4);if(!P->World->State->FavoriteKit.Contains(Use))return true;
+        P->Panel=TEXT("gamepad-return");P->ClosePanel();P->Inventory();
+        if(P->Panel==TEXT("inventory"))P->Action(Use);
+        return true;
+    }
+    if(P->Panel==TEXT("gamepad-favorites")&&(Id==TEXT("pad-back")||Id==TEXT("resume"))){
+        P->Panel=TEXT("gamepad-return");P->ClosePanel();OpenUtilities();return true;
     }
     if(P->Panel!=TEXT("gamepad"))return false;
     if(Id==TEXT("pad-back")||Id==TEXT("resume")){
@@ -432,7 +541,8 @@ bool AETPlayerController::HandleMenuAction(const FString& Id)
     if(!Id.StartsWith(TEXT("pad-")))return false;
     // Return through the normal lifecycle before invoking a gameplay action.
     UtilityOrigin.Empty();P->Panel=TEXT("gamepad-return");P->ClosePanel();
-    if(Id==TEXT("pad-pack"))P->Inventory();
+    if(Id==TEXT("pad-favorites"))P->OpenPanel(TEXT("gamepad-favorites"),TEXT("FAVORITE KIT"),TEXT("In Inventory, highlight an owned gun or usable supply and press X to star it."));
+    else if(Id==TEXT("pad-pack"))P->Inventory();
     else if(Id==TEXT("pad-map"))P->ToggleMap();
     else if(Id==TEXT("pad-journal"))P->Journal();
     else if(Id==TEXT("pad-skills"))P->Skills();

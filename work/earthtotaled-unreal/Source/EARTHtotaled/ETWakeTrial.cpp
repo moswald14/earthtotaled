@@ -1,6 +1,7 @@
 #include "UnrealClient.h"
 #include "HAL/FileManager.h"
 #include "ETDayCycle.h"
+#include "ETRailCampaignTrial.h"
 #include "Camera/CameraComponent.h"
 #include "ETSaveDisk.h"
 #include "ETWake.h"
@@ -20,10 +21,14 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
+#include "ETCityscape.h"
+
 // Runs only with a named test route and a separate Unreal user directory.
 void ETWake::Trial(AETWorld& W,AETCharacter& P) {
     static bool Ran=false;if(Ran||W.WakeLayout==INDEX_NONE||!P.Controller)return;
     FString Route;FParse::Value(FCommandLine::Get(),TEXT("ETWakeTest="),Route);
+    if(Route.StartsWith(TEXT("cityscape-"))){ETCityscape::Trial(W,P,Route);return;}
+    if(Route.StartsWith(TEXT("rail-"))){ETRailCampaignTrial::Run(W,P,Route);return;}
     if(Route.StartsWith(TEXT("outing-"))){OutingTrial(W,P,Route);return;}
     if(Route==TEXT("nature-newgames")){ETNature::CheckNewGames(W,P);return;}
     if(Route=="dry-habitat"){W.RunFieldChecks(P,false);return;}

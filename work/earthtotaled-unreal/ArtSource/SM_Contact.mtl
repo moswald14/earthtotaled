@@ -1,10 +1,22 @@
-newmtl Base
+newmtl BootLeather
+Kd 0.5 0.5 0.5
+newmtl Canvas
 Kd 0.5 0.5 0.5
 newmtl DarkMetal
 Kd 0.5 0.5 0.5
+newmtl FieldSkin
+Kd 0.5 0.5 0.5
+newmtl Hide
+Kd 0.5 0.5 0.5
+newmtl IndigoWool
+Kd 0.5 0.5 0.5
+newmtl Plaster
+Kd 0.5 0.5 0.5
 newmtl Rubber
 Kd 0.5 0.5 0.5
-newmtl Skin
-Kd 0.5 0.5 0.5
 newmtl Steel
+Kd 0.5 0.5 0.5
+newmtl WatchTwill
+Kd 0.5 0.5 0.5
+newmtl YardDuck
 Kd 0.5 0.5 0.5

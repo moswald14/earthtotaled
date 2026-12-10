@@ -24,15 +24,16 @@ bool ETGamepad::DrawUtilities(AETHUD& H,AETCharacter& P)
 {
     const bool Settings=P.Panel==TEXT("gamepad-settings");
     const bool Help=P.Panel==TEXT("gamepad-help");
-    if(!Settings&&!Help&&P.Panel!=TEXT("gamepad"))return false;
+    const bool Favorites=P.Panel==TEXT("gamepad-favorites");
+    if(!Favorites&&!Settings&&!Help&&P.Panel!=TEXT("gamepad"))return false;
     auto* PC=Cast<AETPlayerController>(P.GetController());if(!PC)return false;
     const auto Size=SizeOf(*PC);const float Scale=FMath::Clamp(float(Size.Y/800),.68f,1.25f);
     const float Width=FMath::Min(float(Size.X)*.88f,920.f*Scale),X=(Size.X-Width)*.5f;
     const float Y=FMath::Max(26.f,float(Size.Y)*.1f),Gap=14*Scale,Column=(Width-Gap)*.5f;
     H.DrawRect(Ink,X-20*Scale,Y-18*Scale,Width+40*Scale,FMath::Min(float(Size.Y)-Y-24,600*Scale));
     H.DrawRect(Mint,X-20*Scale,Y-18*Scale,4*Scale,FMath::Min(float(Size.Y)-Y-24,600*Scale));
-    H.Text(Help?TEXT("XBOX CONTROLS"):Settings?TEXT("XBOX CONTROLLER"):TEXT("FIELD TOOLS"),X,Y,Bone,1.75f*Scale);
-    H.Text(Help?TEXT("Every action is available from your controller."):Settings?TEXT("Settings are saved on this PC."):TEXT("Choose the tool or action you need."),X,Y+38*Scale,Mint,Scale);
+    H.Text(Favorites?TEXT("FAVORITE KIT"):Help?TEXT("XBOX CONTROLS"):Settings?TEXT("XBOX CONTROLLER"):TEXT("FIELD TOOLS"),X,Y,Bone,1.75f*Scale);
+    H.Text(Favorites?TEXT("Press X on an inventory item to add or remove a favorite."):Help?TEXT("Every action is available from your controller."):Settings?TEXT("Settings are saved on this PC."):TEXT("Choose the tool or action you need."),X,Y+38*Scale,Mint,Scale);
     if(Help){
         const TArray<TPair<FString,FString>> Lines={
             {TEXT("LS / click"),TEXT("Move / toggle sprint")},{TEXT("RS / click"),TEXT("Look / flashlight")},
@@ -47,24 +48,46 @@ bool ETGamepad::DrawUtilities(AETHUD& H,AETCharacter& P)
             {TEXT("Aircraft"),TEXT("LS throttle-steer / RB engine / A climb / B descend")}
         };
         float Row=Y+80*Scale;
-        for(const auto& Line:Lines){H.Text(Line.Key,X,Row,Mint,Scale);H.Text(Line.Value,X+158*Scale,Row,Bone,.92f*Scale);Row+=28*Scale;}
+        for(const auto& Line:Lines){H.Text(Row<Y+265*Scale?PC->GameplayHint(Line.Key):Line.Key,X,Row,Mint,Scale);H.Text(Line.Value,X+158*Scale,Row,Bone,.92f*Scale);Row+=28*Scale;}
         H.Button(TEXT("pad-back"),TEXT("Back"),X,Row+10*Scale,Column);
         return true;
     }
 
     TArray<TPair<FString,FString>> Options;
-    if(Settings){
+    if(Favorites){
+        const auto& S=*P.World->State;
+        for(const FString& Action:S.FavoriteKit){
+            FString Name;
+            if(Action.StartsWith(TEXT("equip:"))){
+                const int32 Gun=FCString::Atoi(*Action.Mid(6));
+                if(S.Unlocked.Contains(Gun)&&P.World->Weapons.IsValidIndex(Gun))Name=P.World->Weapons[Gun].Name;
+            }else if(Action.StartsWith(TEXT("use:"))){
+                for(const auto& Item:P.World->Supplies)if(Item.Usable&&Action==TEXT("use:")+Item.Id)
+                    Name=FString::Printf(TEXT("%s  /  %d"),*Item.Name,S.Inventory.FindRef(Item.Id));
+            }
+            if(!Name.IsEmpty())Options.Emplace(TEXT("kit-")+Action,Name);
+        }
+        Options.Emplace(TEXT("pad-back"),TEXT("Back"));
+    }else if(Settings&&PC->EditingLayout){
+        if(PC->AwaitingBinding!=INDEX_NONE)
+            H.Text(TEXT("Press the new button. Its previous action swaps places."),X,Y+72*Scale,Amber,Scale);
+        else H.Text(TEXT("Choose an action to change its button."),X,Y+72*Scale,Bone,Scale);
+        for(int32 I=0;I<PC->GameplayLayout.Num();++I)
+            Options.Emplace(FString::Printf(TEXT("pad-bind-%d"),I),PC->BindingLabel(I));
+        Options.Emplace(TEXT("pad-back"),TEXT("Done"));
+    }else if(Settings){
         Options={
             {TEXT("pad-look-down"),TEXT("Slower look")},{TEXT("pad-look-up"),TEXT("Faster look")},
             {TEXT("pad-dead-down"),TEXT("Smaller dead zone")},{TEXT("pad-dead-up"),TEXT("Larger dead zone")},
             {TEXT("pad-invert"),PC->bInvertGamepadY?TEXT("Vertical look: inverted"):TEXT("Vertical look: standard")},
             {TEXT("pad-aim"),PC->bToggleGamepadAim?TEXT("LT aiming: toggle"):TEXT("LT aiming: hold")},
-            {TEXT("pad-guide"),TEXT("Xbox controls")},{TEXT("pad-reset"),TEXT("Restore controller defaults")},
+            {TEXT("pad-remap"),TEXT("Remap gameplay buttons")},{TEXT("pad-guide"),TEXT("Xbox controls")},{TEXT("pad-reset"),TEXT("Restore controller defaults")},
             {TEXT("pad-back"),TEXT("Back")}
         };
         H.Text(FString::Printf(TEXT("Look speed %.0f degrees/s    /    Stick dead zone %.0f%%"),PC->GamepadLookSpeed,PC->GamepadDeadZone*100),X,Y+72*Scale,Bone,Scale);
     }else Options={
-        {TEXT("pad-pack"),TEXT("Inventory")},{TEXT("pad-map"),TEXT("World map")},
+        {TEXT("pad-pack"),TEXT("Inventory")},{TEXT("pad-favorites"),TEXT("Favorite kit")},
+        {TEXT("pad-map"),TEXT("World map")},
         {TEXT("pad-journal"),TEXT("Journal / next objective")},{TEXT("pad-skills"),TEXT("Skills")},
         {TEXT("pad-heal"),TEXT("Use medkit")},{TEXT("pad-drink"),TEXT("Drink water")},
         {TEXT("pad-light"),TEXT("Toggle flashlight")},{TEXT("pad-borer"),TEXT("Equip / put away boring tool")},
@@ -107,13 +130,15 @@ void ETGamepad::DrawHints(AETHUD& H,AETCharacter& P)
         const auto Center=Chart.Position+Chart.Size*.5;
         H.DrawRect(Amber,Center.X-10,Center.Y-1,20,2);H.DrawRect(Amber,Center.X-1,Center.Y-10,2,20);
         Hint=TEXT("LS Pan  /  LB/RB Zoom  /  A Pin  /  X Remove pin  /  Y Center  /  B Back");
-    }else if(!P.Panel.IsEmpty())Hint=TEXT("D-pad / LS Choose  / A Select  /  B Back  /  Y Read");
+    }else if(P.Panel==TEXT("inventory"))Hint=TEXT("D-pad Select   /   A Use or equip   /   X Add or remove favorite   /   B Back");
+    else if(!P.Panel.IsEmpty())Hint=TEXT("D-pad / LS Choose  / A Select  /  B Back  /  Y Read");
     else if(auto* Vehicle=P.Ride())Hint=Vehicle->Type==ETWake::Car?
         TEXT("LS Drive / steer  /  RB Engine  /  A Brake  /  B + LS back Reverse  /  X Exit  /  RS Look"):
         TEXT("LS Throttle / steer  /  RB Engine  /  A Climb  /  B Descend  /  X Exit on ground  /  RS Look");
     else if(P.Building)Hint=TEXT("RT Place  /  LT Salvage  /  RB Rotate  /  Y Next piece  /  B Cancel  /  LB Tools");
     else if(P.Borer)Hint=TEXT("RT Bore  /  LT Survey  /  RB Cutter  /  LB Tools  /  View Pack  /  Menu Pause");
     else Hint=TEXT("A Jump  /  X Interact  /  B Crouch  /  Y Weapon  /  RB Reload  /  LB Tools  /  View Pack");
+    if(P.Panel.IsEmpty())Hint=PC->GameplayHint(Hint);
     const float Scale=FMath::Clamp(float(Size.X/1500),.65f,1.05f);
     float Width=0,Height=0;H.GetTextSize(Hint,Width,Height,GEngine->GetSmallFont(),Scale);
     // Keep gameplay hints above the existing XP, survival and resource bars.

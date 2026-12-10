@@ -56,30 +56,6 @@ for name in minerals:
     lib.recompile_material(m)
     editor.save_loaded_asset(m)
 
-# Sample after tonemapping so the native-resolution HUD stays legible.
-m = material('FieldDisplay')
-m.set_editor_property('material_domain', unreal.MaterialDomain.MD_POST_PROCESS)
-m.set_editor_property('blendable_location', unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
-scene = lib.create_material_expression(m, unreal.MaterialExpressionSceneTexture)
-scene.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
-shader = lib.create_material_expression(m, unreal.MaterialExpressionCustom)
-entry = unreal.CustomInput()
-entry.set_editor_property('input_name', 'Scene')
-shader.set_editor_property('inputs', [entry])
-shader.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-shader.set_editor_property('code', """
-float2 view = GetViewportUV(Parameters);
-float2 grid = float2(round(270.0 * View.ViewSizeAndInvSize.x / View.ViewSizeAndInvSize.y), 270.0);
-float2 pixel = floor(view * grid);
-float2 uv = ClampSceneTextureUV(ViewportUVToSceneTextureUV((pixel + 0.5) / grid, 14), 14);
-float3 color = saturate(SceneTextureLookup(uv, 14, false).rgb);
-int2 p = int2(pixel) & 3;
-int d = ((p.x & 1) ^ (p.y & 1))*8 + (p.y & 1)*4 + (((p.x >> 1) ^ (p.y >> 1)) & 1)*2 + (p.y >> 1);
-return saturate(floor(color * 31.0 + (d + 0.5)/16.0)/31.0);
-""")
-if not lib.connect_material_expressions(scene, 'Color', shader, 'Scene'):
-    raise RuntimeError('Postprocess scene input disconnected')
-lib.connect_material_property(shader, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-lib.recompile_material(m)
-editor.save_loaded_asset(m)
+import runpy
+runpy.run_path(str(root/'Tools/import-field-display.py'))
 (root/'Saved/geology-ready.txt').write_text('Faultline assets imported.\n')

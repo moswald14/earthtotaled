@@ -2,6 +2,7 @@
 #include "ETGeology.h"
 #include "ETGame.h"
 #include "ETRing.h"
+#include "ETCityscape.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
@@ -15,6 +16,8 @@ const TCHAR* UETGeology::DigRestriction(const FBox2D& Area,bool ShallowField) co
     const FVector2D Town(World->CityCenter(Center.X,Center.Y));
     const FVector2D Nearest(FMath::Clamp(Town.X,Area.Min.X,Area.Max.X),FMath::Clamp(Town.Y,Area.Min.Y,Area.Max.Y));
     if(!Lot&&FVector2D::DistSquared(Town,Nearest)<=FMath::Square(27000.)) return TEXT("Protected city ground / mine outside the district");
+    if(ETCityscape::OnCivicGround(Center,World->State->Seed,World->State->RailSeed(),Area.GetExtent().Size()))
+        return TEXT("Protected civic foundation / move beyond the grounds");
 
     // Keep the ground under each concrete pier, including piers in unloaded districts.
     constexpr double PierFoot=94.;

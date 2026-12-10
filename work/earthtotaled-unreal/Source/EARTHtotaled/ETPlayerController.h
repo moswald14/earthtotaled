@@ -28,6 +28,12 @@ public:
     void NotifyPanelChanged();
     void ReleaseHeldInput(bool ResetButtons=false);
     void OpenUtilities();
+    bool RoutePadEvent(FKey Key,bool Pressed,bool Repeat,FInputDeviceId Device);
+    FString GameplayHint(const FString& Text) const;
+    FString BindingLabel(int32 Action) const;
+    bool EditingLayout=false;
+    int32 AwaitingBinding=INDEX_NONE;
+    UPROPERTY(Config) TArray<int32> GameplayLayout;
     void OpenControllerSettings();
     void OpenControllerHelp();
     bool HandleMenuAction(const FString& Id);

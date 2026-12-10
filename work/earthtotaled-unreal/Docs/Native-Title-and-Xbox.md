@@ -6,11 +6,14 @@ Canvas HUD and a native globe material. There is no browser runtime or new game
 engine. Existing saves, worlds, campaign and mouse/keyboard bindings remain the
 foundation.
 
+## Windows beta
+
+Extract the complete private beta and run **Play EARTHtotaled Beta.exe**. The first launch copies the stable survivor slots and their previous checkpoints into a separate beta profile. Subsequent launches keep beta progress there. The launcher uses the native fullscreen executable. Find the beta profile under `%LOCALAPPDATA%/EARTHtotaled-WorldArchiveBeta/Profile/Saved`.
+
 ## Build and play
 
 Use Unreal Engine 5.8 and the existing Windows C++ build prerequisites described
-in the project README. Check out `feature/native-globe-title-xbox` in the real
-repository. From the repository root:
+in the project README. Use the integrated EARTHtotaled source. From the repository root:
 
 ```powershell
 Set-Location work\earthtotaled-unreal
@@ -53,8 +56,7 @@ ordinary world score/weather are muted while the title context is active.
   name, seed, level and played minutes. Empty and unreadable saves are explicit.
 - Existing saves receive deterministic, distinct globe positions without being
   rewritten. New saves store a name, latitude and longitude with their seed.
-  These positions identify saves in the UI; they do not relocate checkpoints or
-  change existing terrain. New terrain still comes from the world seed.
+  Each new pin also selects a landing point on the approach to Shelter 09. The world seed drives terrain generation. Loading an existing world uses its stored checkpoint.
 - Selecting a card or visible globe pin frames its location and stops automatic
   rotation. Mouse drag or right stick rotates the sphere. Reduced motion stops
   automatic rotation and conflict effects and snaps location changes.
@@ -67,8 +69,7 @@ ordinary world score/weather are muted while the title context is active.
   Removing a save requires a separate confirmation and first writes a uniquely
   named recovery copy in `Saved/SaveGames`. Cancelling a draft cannot leak its
   metadata into a subsequent save operation.
-- Import/export, the field guide, mods and updates are reachable under More.
-  Import/export use Windows file dialogs, which need mouse/keyboard navigation.
+- Open More for transfers, the field guide, mods and updates. With a pad, import and export use `Saved/Transfers/EARTHtotaled-slot-NN.etsave` for the selected slot. Mouse and keyboard retain the Windows file picker.
 - Title-origin panels never autosave the startup world, including after removing
   the active slot or opening an unreadable save.
 - Materials Exchange is explicitly unavailable until a real service exists. It
@@ -78,6 +79,10 @@ ordinary world score/weather are muted while the title context is active.
 The decorative cyan cities, amber hives and battle lights reproduce the approved
 prototype's geography. They are fictional title art, not live player locations
 or a visualization of a particular save's buildings.
+
+## Rendering
+
+The world camera renders a 480-line PS2-style image before the Canvas HUD is drawn. The existing display option selects clean or dithered color. The opening and rail observation cameras share the field pass. The native globe uses the approved dry-Earth texture and a limited color palette. The wordmark, save markers, focus indicators and text retain the display resolution.
 
 ## Xbox mapping
 
@@ -90,6 +95,7 @@ is time-based. Controller settings are stored on this PC.
 |---|---|---|
 | Menus | D-pad or left stick | Choose an action |
 | Menus | A / B | Select / Back |
+| Inventory | X | Star or unstar the focused owned gun or usable supply |
 | Menus | Y | Read context aloud through the existing guide |
 | Title globe | Right stick | Rotate Earth |
 | World Archive | LB / RB | Select previous / next save |
@@ -115,7 +121,7 @@ Field Tools exposes the builder, boring tool, winch, skills, building material,
 building upgrade, supplies, guidance and controller settings without keyboard
 shortcuts. Vehicle controls call the existing vehicle actions and display their
 own hints. Look speed, dead zone, vertical inversion and hold/toggle aiming are
-available in Settings → Xbox Controller and from Pause.
+available in Settings → Xbox Controller and from Pause. **Remap gameplay buttons** lets the player select an action and press its new button. Conflicting actions swap places. Menu navigation keeps its fixed A/B controls. Press LB in the field and open Favorite kit to reach starred gear.
 
 Menu transitions release fire, aim, sprint, jumping and movement. Held buttons
 must be released before they can activate a different context; sticks must return
@@ -123,11 +129,9 @@ to neutral. Disconnecting the active controller pauses ordinary single-player
 gameplay, releases held controls and offers keyboard/mouse fallback. Reconnecting
 does not automatically resume the world.
 
-## Verification performed
+## Original feature-branch checks
 
-The changes were developed in a Linux source workspace without Unreal Editor,
-the Windows compiler or a connected Xbox controller. **No native build, shader
-compile, native screenshot, audio playback or hardware playtest is claimed.**
+The original draft was prepared in a Linux workspace. The standalone checks below cover globe projection and controller math. Native Windows runs exercise the real Canvas, input, audio, saves and level travel.
 
 Completed checks use the actual production math headers:
 
@@ -148,7 +152,7 @@ python3 -m py_compile Tools/import-title.py Tools/bootstrap-content.py
 - Source review of native API signatures, unique UI hitbox IDs, title save
   isolation, draft metadata, existing backed-up slot writes and audio state.
 
-### Required Windows validation before merging or release
+### Repeating Windows validation
 
 1. Build the Editor target; import title content. Read `Saved/title-import.json`
    and check the Unreal log for material/shader errors. A saved material graph
@@ -174,3 +178,11 @@ python3 -m py_compile Tools/import-title.py Tools/bootstrap-content.py
 
 Asset provenance and material/import details are in
 [`ArtSource/Title/README.md`](../ArtSource/Title/README.md).
+
+## Native input and save checks
+
+Run `Tools/verify-archive.ps1` with the path to the packaged shipping executable, a new test profile, an existing disposable legacy survivor and `-Scenario tour`. It launches the game and plays the checked-in script through Unreal input. The tour records screenshots and a native text report. The test fixture positions vehicles and a miner for coverage. It selects visible Canvas actions and sends controller confirmation through Slate.
+
+For the transfer run, use another fresh profile and `-Scenario files`. Supply the named slot 02 created by the first run as `-NamedSave`. The verifier checks an old save byte for byte, confirms recovery of an unreadable slot, and exercises import, replacement, removal and restoration. Testing uses only the explicitly supplied disposable profile.
+
+The private beta launcher source is in `Tools/Beta/ArchiveBeta.cpp`. Build it in a Windows x64 Visual Studio developer shell with a static C++17 runtime, the Windows subsystem and the ole32, shell32 and user32 libraries. Place the launcher next to the packaged `Windows` directory. Private audio and packaged beta binaries stay outside public source control.

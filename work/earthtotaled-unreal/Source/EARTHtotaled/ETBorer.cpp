@@ -9,13 +9,16 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 void AETCharacter::ApplyFieldDisplay()
 {
     auto* Pass=World->Material(TEXT("FieldDisplay"));
     if(!Pass) return;
-    if(World->State->RetroDisplay) Camera->AddOrUpdateBlendable(Pass);
-    else Camera->RemoveBlendable(Pass);
+    if(!FieldDisplayInstance) FieldDisplayInstance=UMaterialInstanceDynamic::Create(Pass,this);
+    if(!FieldDisplayInstance) return;
+    FieldDisplayInstance->SetScalarParameterValue(TEXT("Dither"),World->State->RetroDisplay?1.f:0.f);
+    Camera->AddOrUpdateBlendable(FieldDisplayInstance);
 }
 void AETCharacter::ToggleBorer()
 {

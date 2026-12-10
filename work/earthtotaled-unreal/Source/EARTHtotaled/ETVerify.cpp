@@ -35,7 +35,11 @@ void AETWorld::RunSelfTest()
     int32 Baked=0; for(TActorIterator<AActor> It(GetWorld());It;++It) if(It->ActorHasTag(TEXT("ET_BakedStart"))) ++Baked;
     Check(Baked>=250,TEXT("Pregenerated starting architecture is present in the cooked map"));
     Check(Supplies.Num()==11&&Recipes.Num()==6&&LootTables.Num()==6,TEXT("Supplies, mined ores, workbench recipes and container tables loaded"));
-    Check(VoiceLines.Num()==70,TEXT("All 70 cast recordings and field directions have subtitle data"));
+    bool CompleteCaptions=VoiceLines.Num()>=78;
+    for(const auto& Entry:VoiceLines)CompleteCaptions&=!Entry.Value.Speaker.IsEmpty()&&!Entry.Value.Text.IsEmpty();
+    for(const TCHAR* Line:{TEXT("wakerailcall"),TEXT("wakerailherd"),TEXT("wakeraildispatch"),TEXT("wakerailflight"),TEXT("wakerailrescue"),TEXT("wakerailwest"),TEXT("wakerailcenters"),TEXT("wakeapexvictory")})
+        CompleteCaptions&=VoiceLines.Contains(Line);
+    Check(CompleteCaptions,TEXT("Cast recordings, field directions and the eight human campaign broadcasts have speaker captions"));
     for(const TCHAR* Surface:{TEXT("AmberCap"),TEXT("GreenBlade"),TEXT("DryBlade")}){
         auto* M=Material(Surface);
         Check(M&&M->CheckMaterialUsage_Concurrent(MATUSAGE_InstancedStaticMeshes),FString(Surface)+TEXT(" supplies its cooked grass-streaming shader"));

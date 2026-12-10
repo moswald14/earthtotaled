@@ -65,8 +65,12 @@ void AETWorld::RunFrontierChecks(AETCharacter* P,TFunctionRef<void(bool,const FS
     P->Shoot();
     Check(State->WeaponDamage[0]==OldXP+9&&P->GunRank(0)==2&&P->GunRank(1)==1,TEXT("A lethal hit credits only nine remaining HP and automatically upgrades just the firing gun"));
     auto* Drone=LiveThreats.FindRef(TEXT("qa-hull/shard0"));
-    Check(IsValid(Drone)&&LiveThreats.Contains(TEXT("qa-hull/shard1"))&&!State->Threats.Contains(TEXT("qa-hull")),TEXT("Destroyed hull replaced by exactly two tracked hostile shard drones"));
+    Check(IsValid(Drone)&&!LiveThreats.Contains(TEXT("qa-hull/shard1"))&&!State->Threats.Contains(TEXT("qa-hull")),TEXT("The destroyed hull releases exactly one tracked flying head"));
     if(IsValid(Drone)) {
+        const FVector Neck=Drone->GetActorLocation();
+        for(int I=0;I<24&&Drone->HeadRelease>=0;++I)Drone->Tick(.05f);
+        Check(Drone->HeadRelease<0&&Drone->HeadFans.Num()==2&&Drone->GetActorLocation().Z>Neck.Z+80&&
+            Drone->Parts[0]->GetStaticMesh()->GetName()==TEXT("SM_WardenHead"),TEXT("The original three-lens head rises from the neck and deploys its rotors"));
         Drone->AttackTime=0; AtRefuge=false; Drone->Tick(.04f);
         Check(Drone->DroneWindup>0,TEXT("Detached drone signals its shot before sending a projectile"));
         for(int Frame=0;Frame<20&&Drone->AttackTime<=0;++Frame)Drone->Tick(.04f);

@@ -11,11 +11,19 @@ reclamation = globals().get('reclamation', False)
 ringline = globals().get('ringline', False)
 quarters = globals().get('quarters', False)
 woodland = globals().get('woodland', False)
+city_characters = globals().get('city_characters', False)
+cityscapes = globals().get('cityscapes', False)
+if cityscapes:
+    models='CityBroadcastTower CityExchangeTower CityMillTower CityRibbonTower CityRoundTower CityPodium CityCourt CityGrowersShed CityTimberShed CityDockLoft CityAtomWorks CityBowl CityCapitol CityRecordsHall CityMarketHall CityArcade'.split()
+    surfaces=[]
+if city_characters:
+    models='WatchRifleman WatchScout Contact KitVenn SaltMechanic ThrumGuide HollowWalker QuayWalker'.split()
+    surfaces='WatchTwill IndigoWool YardDuck BootLeather FieldSkin'.split()
 if woodland:
     models=['WoodlandBear','BearForeleg','BearHindleg','CedarFall','AmberCaps','BentBracken','ConeBed','KitFold','BearSign','HoofReplay']
     surfaces=['BearFur','AmberCap']
 if reclamation:
-    models = ['BladePatch','RoadWeed','HollowWalker','HillCistern','MoltRunner','MoltSpitter','MoltBulwark','MoltSkimmer','SupertechWarden','SupertechScout']
+    models = ['BladePatch','RoadWeed','HollowWalker','HillCistern','MoltRunner','MoltSpitter','MoltBulwark','MoltSkimmer','SupertechWarden','SupertechScout','WardenHead','WardenShell','WardenFan']
     surfaces = ['Ground','FaultShale','FaultIron','FaultGold','Carapace','AlloyHull','Pallor','RotCloth']
     models=globals().get('reclamation_models',models)
     surfaces=globals().get('reclamation_surfaces',surfaces)
@@ -119,7 +127,7 @@ if reclamation:
         lib.connect_material_property(node,'',unreal.MaterialProperty.MP_BASE_COLOR)
         lib.recompile_material(m)
         editor.save_loaded_asset(m)
-if reclamation or ringline or woodland:
+if reclamation or ringline or woodland or city_characters or cityscapes:
     for name in models:
         mesh=editor.load_asset(art+'/SM_'+name)
         for index,slot in enumerate(mesh.get_editor_property('static_materials')):
@@ -127,5 +135,5 @@ if reclamation or ringline or woodland:
             if material is None: raise RuntimeError(str(slot.material_slot_name))
             mesh.set_material(index,material)
         editor.save_loaded_asset(mesh)
-(root/'Saved'/('woodland-ready.txt' if woodland else 'interchange-ready.txt' if quarters else 'ringline-ready.txt' if ringline else 'reclamation-ready.txt' if reclamation else 'outposts-ready.txt')).write_text(f'{len(models)} meshes and {len(surfaces)} PBR surfaces imported.\n')
+(root/'Saved'/('cityscapes-ready.txt' if cityscapes else 'city-characters-ready.txt' if city_characters else 'woodland-ready.txt' if woodland else 'interchange-ready.txt' if quarters else 'ringline-ready.txt' if ringline else 'reclamation-ready.txt' if reclamation else 'outposts-ready.txt')).write_text(f'{len(models)} meshes and {len(surfaces)} PBR surfaces imported.\n')
 

@@ -321,6 +321,17 @@
     {"id":"wakecrash1","speaker":"Mara","rate":2,"text":"Kit, hold on. Time warp!"},
     {"id":"wakecrash2","speaker":"Mara","rate":1,"text":"Twenty-two fifty-three? Shelter Nine, we're coming in hard."},
     {"id":"wakecrash3","speaker":"Mara","rate":2,"text":"Brace for impact, Kit!"},
-    {"id":"wakefirstwatch","speaker":"Nora","rate":1,"text":"Drifter's yours. If you want to help, G equips your borer. Fire into the four marked banks outside the shelter. Or take what you need and head out."}
+    {"id":"wakefirstwatch","speaker":"Nora","rate":1,"text":"Drifter's yours. If you want to help, G equips your borer. Fire into the four marked banks outside the shelter. Or take what you need and head out."},
+    {"id":"wakewatchbug","speaker":"Watch","rate":1,"radio":true,"text":"Mara, hear that tapping? Bug spitter on the shoulder. We've stopped the column. If you're close, we could use a hand."},
+    {"id":"wakewatchtech","speaker":"Watch","rate":1,"radio":true,"text":"Mara, watch here. Supertech scout over the road. Every time we move, its lens follows. Can you draw it off us?"},
+    {"id":"wakewatchclear","speaker":"Watch","rate":0,"radio":true,"text":"Road's open. Count your boots, watch. We're moving again."},
+    {"id":"wakerailcall","speaker":"Nora","rate":0,"text":"Mara, two of ours just stepped onto the west road. They've got Kit's description. Meet them on foot, or watch their field camera from a human city. Rail Command is on your map."},
+    {"id":"wakerailherd","speaker":"Thrum","rate":0,"text":"The deer found the crossing again. I showed your patrol where the hooves stop and the small bootprints start. I know which ones we're looking for now."},
+    {"id":"wakeraildispatch","speaker":"SALT-7","rate":0,"text":"Roadster radio repaired. East Dispatch has Kit's description. Every human station that comes back on the air can listen for him. I'll keep this frequency open while you drive."},
+    {"id":"wakerailflight","speaker":"Nora","rate":0,"text":"Four relays. We have your flight path, Mara. Go find that boy. Anyone who calls for you down here gets me."},
+    {"id":"wakerailrescue","speaker":"Kit","rate":0,"text":"Mom? Are all those lights people answering us? Can I knock back? Three times, so they'll know it's me."},
+    {"id":"wakerailwest","speaker":"Nora","rate":0,"text":"Every light on the West Ring is on. There's a crew waiting at the shuttle. Give them an eastbound order, or ride out and meet them."},
+    {"id":"wakerailcenters","speaker":"Mara","rate":0,"text":"Two whole rings answering roll call. Beacon Basin and Meridian Commons, you're next. Hold both centers and we have a road to the Apex."},
+    {"id":"wakeapexvictory","speaker":"Mara","rate":0,"text":"West Ring, East Ring, I hear you both. They just raised our colors over the Apex. For the first time since the crash, that signal belongs to us. Tell every shelter. We won our world back."}
   ]
 }

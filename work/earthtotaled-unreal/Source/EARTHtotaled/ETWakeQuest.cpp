@@ -1,4 +1,5 @@
 #include "ETWake.h"
+#include "ETCampaignField.h"
 #include "ETGame.h"
 #include "ETWakeVehicle.h"
 #include "Camera/CameraComponent.h"
@@ -44,6 +45,7 @@ void AETCharacter::WakeJournal() {
     if(S.Chapter==Cell)Body+=TEXT("\n\nCheck the lift grille beside Kit's cell for a folded square.");
     if(S.Chapter==Home&&S.TrailFound<(1<<ClueCount)-1)Body+=TEXT("\n\nMissing recordings can still be found at the shelter crossing, the quiet glade, Hollow Field and the custody lift.");
     if(S.Chapter>=Surveys&&S.Chapter<Home&&!S.TaskSide&&NextHerd(S))Body+=FString::Printf(TEXT("\n\nNext herd: %s. Optional restorations protect more ground and change the homecoming."),Herd(NextHerd(S)).Name);
+    if(World->State->Conquest.Active)Body+=TEXT("\n\nStation report / ")+ETCampaignField::StoryReport(*World);
     WakeMessage(S.Chapter==Home?TEXT("FIELD JOURNAL  /  KIT IS HOME"):TEXT("FIELD JOURNAL  /  FIND KIT"),Body);
 }
 void AETCharacter::WakeUse(FName Key) {

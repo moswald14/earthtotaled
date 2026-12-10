@@ -8,6 +8,7 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import runpy
 import wave
 
 import unreal
@@ -191,6 +192,8 @@ def main():
                            'Supply ArtSource/Private/S_TitleOpening.wav or EARTH_TITLE_MUSIC_WAV. '
                            'No substitute music was generated.')
 
+    # A fresh receipt certifies both graphics imports, including incremental builds.
+    runpy.run_path(str(ROOT / 'Tools' / 'import-field-display.py'))
     report = {
         'material': material_path,
         'scalar_parameters': SCALARS,

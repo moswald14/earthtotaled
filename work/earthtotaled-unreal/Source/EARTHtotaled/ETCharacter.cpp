@@ -1,6 +1,7 @@
 #include "ETWakeVehicle.h"
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETCommandUI.h"
 #include "ETPlayerController.h"
 #include "ETField.h"
 #include "ETRingLine.h"
@@ -172,6 +173,15 @@ void AETCharacter::AddXP(int32 Amount)
 void AETCharacter::Tick(float D)
 {
     Super::Tick(D); if(!World||World->Weapons.IsEmpty()) return; auto S=World->State;
+    if(DeathAge>=0){
+        if(Panel==TEXT("death")){TickDeath(D);return;}
+        if(DeathAge>0){
+            Camera->SetRelativeLocation(DeathEye);
+            Camera->bUsePawnControlRotation=true;
+            Camera->SetWorldRotation(GetViewRotation());
+        }
+        DeathAge=-1;
+    }
     if(!Panel.IsEmpty()||S->Health<=0) return;
     auto* Vehicle=Ride();
     TickImpact(D); TickShield(D); TickSweep(D);
@@ -306,6 +316,22 @@ void AETCharacter::Die(const FString& Cause)
     Firing=false;
     const FString Detail=World->State->Wake.Body?FString::Printf(TEXT("Cause of death: %s\n\nYour last living save is available."),*Cause):FString::Printf(TEXT("Cause of death: %s\nHydration at death: %d%%  /  sealed bottles: %d\n\nYour last living save is available."),*Cause,FMath::RoundToInt(World->State->Hydration),World->State->Water);
     ConsoleLines.Add(Detail); OpenPanel(TEXT("death"),TEXT("SURVIVOR DOWN"),Detail);
+    DeathAge=0;DeathEye=Camera->GetRelativeLocation();
+    DeathLook=GetActorQuat().Inverse().RotateVector(Camera->GetForwardVector()).Rotation();
+    UGameplayStatics::SetGamePaused(this,false);
+}
+
+void AETCharacter::TickDeath(float Delta)
+{
+    if(Delta<=0)return;
+    Camera->bUsePawnControlRotation=false;
+    DeathAge+=Delta;
+    const float Fall=FMath::SmoothStep(0.f,.88f,DeathAge);
+    const float Brace=FMath::Sin(PI*FMath::Clamp(DeathAge/.40f,0.f,1.f));
+    Camera->SetRelativeLocation(DeathEye-FVector(0,0,(DeathEye.Z+GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-29)*Fall));
+    Camera->SetRelativeRotation(DeathLook+FRotator(-11*Fall-5*Brace,0,45*Fall));
+    Gun->SetRelativeRotation(FRotator(-40*Fall,0,27*Fall));
+    if(DeathAge>=.88f)UGameplayStatics::SetGamePaused(this,true);
 }
 void AETCharacter::Shoot()
 {
@@ -418,7 +444,10 @@ void AETCharacter::OpenPanel(const FString& Kind,const FString& Title,const FStr
 }
 void AETCharacter::ClosePanel()
 {
-    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help"))
+    if(Panel==TEXT("rail-watch")){ETCommandUI::LeaveWatch(*this);return;}
+    if(Panel==TEXT("rail-works")){ETCommandUI::Action(*this,TEXT("rail-work-back"));return;}
+    if(Panel==TEXT("rail-victory"))ETCommandUI::Acknowledge(*this);
+    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")||Panel==TEXT("gamepad-favorites"))
         if(auto* PC=Cast<AETPlayerController>(Controller))if(PC->HandleMenuAction(TEXT("pad-back")))return;
     if(IsTitleScreen()){TitleAction(TEXT("title-back"));return;}
     if(Panel==TEXT("arrival")) {FinishArrival();return;}
@@ -442,7 +471,7 @@ void AETCharacter::ClosePanel()
     SetMouseMode(false); World->Save();
 }
 void AETCharacter::Pause() {
-    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")){ClosePanel();return;}
+    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")||Panel==TEXT("gamepad-favorites")){ClosePanel();return;}
     if(IsTitleScreen()){TitleAction(TEXT("title-back"));return;}
     if(Panel==TEXT("console")) {CloseConsole(); return;}
     if(Panel.IsEmpty()) OpenPanel(TEXT("pause"),TEXT("EARTHtotaled / PAUSED"),TEXT(""));
@@ -579,10 +608,11 @@ void AETCharacter::ContactPanel(const FString& Name)
 }
 void AETCharacter::Action(const FString& Id)
 {
-    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")||Id==TEXT("pad-settings")||Id==TEXT("pad-guide"))
+    if(Panel==TEXT("gamepad")||Panel==TEXT("gamepad-settings")||Panel==TEXT("gamepad-help")||Panel==TEXT("gamepad-favorites")||Id==TEXT("pad-settings")||Id==TEXT("pad-guide"))
         if(auto* PC=Cast<AETPlayerController>(Controller))if(PC->HandleMenuAction(Id))return;
     if(TitleAction(Id))return;
     auto S=World->State;
+    if(Id.StartsWith(TEXT("rail-"))&&ETCommandUI::Action(*this,Id))return;
     if(Panel==TEXT("title")&&!InstalledChoice.IsEmpty()) {
         if(Id==TEXT("installed-play")) {PlayInstalledGame();return;}
         if(Id==TEXT("portable-play")) {StayPortable=true;InstalledChoice.Empty();Title();return;}
@@ -630,6 +660,11 @@ void AETCharacter::Action(const FString& Id)
         if(Panel==TEXT("title")&&Id==TEXT("continue")&&World->HadSave) ContinueSurvivor();
         else if(Panel==TEXT("title")&&(Id==TEXT("new")||Id==TEXT("roam"))) {
             PendingFreeStart=Id==TEXT("roam");
+            if(!World->HadSave&&UGameplayStatics::DoesSaveGameExist(World->SaveSlot,0)){
+                ChoosingNewSlot=true;Slots();
+                SlotMessage=TEXT("This survivor could not be loaded. Choose another slot to start.");
+                World->StopDialogue();World->QueueWords(TEXT("Suit"),SlotMessage);return;
+            }
             if(World->HadSave) OpenPanel(TEXT("confirm-new"),TEXT("Start a new survivor?"),TEXT("Your current survivor will be backed up. Your next run begins at Shelter 09 with fresh gear and an unexplored world."));
             else StartFresh(PendingFreeStart);
         } else if(Panel==TEXT("confirm-new")&&Id==TEXT("confirm")) StartFresh(PendingFreeStart);

@@ -1,4 +1,5 @@
 #include "ETNavigation.h"
+#include "ETConquest.h"
 #include "ETRailDistricts.h"
 #include "ETTerrainMath.h"
 
@@ -13,8 +14,8 @@ namespace ETNav
         return FVector2D(C.X*DistrictSpacing,C.Y*DistrictSpacing)+(C==FIntPoint::ZeroValue?FVector2D(0,-1500):FVector2D(0,5660));
     }
     const TCHAR* RefugeName(FIntPoint C) {
-        const int City=ETRing::CityIn(C);
-        return City==INDEX_NONE?TEXT("Greenline refuge"):ETRing::CityName(City);
+        const int SiteId=ETConquest::Site(C);
+        return SiteId==INDEX_NONE?TEXT("Greenline refuge"):ETConquest::Name(SiteId);
     }
     const TCHAR* FSite::Name() const
     {
