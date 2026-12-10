@@ -10,6 +10,8 @@ foundation.
 
 Extract the complete private beta and run **Play EARTHtotaled Beta.exe**. The first launch copies the stable survivor slots and their previous checkpoints into a separate beta profile. Subsequent launches keep beta progress there. The launcher uses the native fullscreen executable. Find the beta profile under `%LOCALAPPDATA%/EARTHtotaled-WorldArchiveBeta/Profile/Saved`.
 
+On the archive, LB and RB select a pin. Press the Xbox Menu button to play the selected survivor or create a world in an empty slot. A selects the focused control and B goes back.
+
 ## Build and play
 
 Use Unreal Engine 5.8 and the existing Windows C++ build prerequisites described

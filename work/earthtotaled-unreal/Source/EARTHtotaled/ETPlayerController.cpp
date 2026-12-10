@@ -204,7 +204,7 @@ FString AETPlayerController::ControllerTravelOption() const
 {
     if(!bUsingGamepad)return {};
     const auto Device=ActiveGamepad.IsValid()?ActiveGamepad:IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
-    return FString::Printf(TEXT("?ETPad=%d"),Device.GetInternalId());
+    return FString::Printf(TEXT("?ETPad=%d"),Device.GetId());
 }
 
 FString AETPlayerController::BindingLabel(int32 Action) const
@@ -302,6 +302,12 @@ void AETPlayerController::PadPressed(FKey Key)
     EnsureMenuFocus();
     if(P->Panel==TEXT("map")){MapButton(Key);return;}
     if(!P->Panel.IsEmpty()){
+        if(Key==EKeys::Gamepad_Special_Right&&P->Panel==TEXT("title")&&P->InstalledChoice.IsEmpty()){
+            if(auto* H=Cast<AETHUD>(GetHUD());H&&H->TitleUI.Slots.IsValidIndex(H->TitleUI.Selected-1)){
+                P->Action(H->TitleUI.Slots[H->TitleUI.Selected-1].Occupied?TEXT("title-continue"):TEXT("title-new"));
+                return;
+            }
+        }
         if(Key==EKeys::Gamepad_FaceButton_Bottom)P->UseChoice();
         else if(Key==EKeys::Gamepad_FaceButton_Right||Key==EKeys::Gamepad_Special_Right)P->Pause();
         else if(Key==EKeys::Gamepad_FaceButton_Top)P->HearContext();

@@ -540,7 +540,7 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
         UI.PointerDown=Held;
     } else {UI.Dragging=false;UI.PointerDown=false;}
     Rect(24,766,1232,1,Muted*.25f);
-    Label(ETGamepad::UsingGamepad(*P)?TEXT("D-pad / LS  Choose     A  Select     B  Back     RS  Globe     LB / RB  Save     X  Location"):
+    Label(ETGamepad::UsingGamepad(*P)?(P->Panel==TEXT("title")&&P->InstalledChoice.IsEmpty()?TEXT("D-pad  Choose     A  Select     B  Back     RS  Globe     LB / RB  Save     Menu  Play / New"):TEXT("D-pad / LS  Choose     A  Select     B  Back     RS  Globe     X  Location")):
         TEXT("Arrows  Choose     Enter  Select     Esc  Back     Drag  Rotate globe     F3  Read aloud"),30,777,Muted,.93f);
     Action(TEXT("title-music-footer"),UI.MusicMuted?TEXT("Play soundtrack"):TEXT("Mute soundtrack"),1090,772,150,22,TitleSound!=nullptr);
     if(!UI.Notice.IsEmpty()) Label(Fit(UI.Notice,1030,.83f),35,749,Teal,.83f);

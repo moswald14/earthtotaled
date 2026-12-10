@@ -206,7 +206,7 @@ fixture loop
 wait 12
 check music
 choose title-back
-choose title-continue
+slate Gamepad_Special_Right
 panel play
 check name
 check pad-mode

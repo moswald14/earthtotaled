@@ -5,7 +5,7 @@ Extract the whole ZIP into a folder you can keep. Open Play EARTHtotaled Beta.ex
 
 The first launch copies your existing survivor slots and checkpoint backups to a separate beta profile. After that, the launcher reuses your beta progress. Find it in %LOCALAPPDATA%\EARTHtotaled-WorldArchiveBeta\Profile\Saved. Your regular game uses its own profile.
 
-Use LB and RB to select a survivor on the globe. Press A on Continue to load that world. For a fresh world, choose New world, select a name and seed using the character grid, rotate the globe with the right stick and press X to set the landing. Choose Create world. Mara begins near Shelter 09.
+Use LB and RB to select a survivor on the globe. Press the Xbox Menu button to play the selected survivor or start a world in an empty slot. You can also press A on Continue or New world. For a fresh world, enter a name and seed using the character grid, rotate the globe with the right stick and press X to set the landing. Choose Create world. Mara begins near Shelter 09.
 
 In menus, use the D-pad or left stick to move focus, A to choose and B to go back. In the field, LB opens Field Tools, View opens the pack and Menu pauses. In the pack, X stars the highlighted usable supply or weapon. Open Field Tools > Favorite kit to use it. Pause > Xbox controller lets you adjust the sticks, aim behavior and gameplay buttons.
 
