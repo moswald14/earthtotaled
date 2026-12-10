@@ -411,8 +411,10 @@ void AETPlayerController::PlayerTick(float DeltaTime)
     }
     NavigationRepeat.Reset();
     if(P->World->State->Health<=0||UGameplayStatics::IsGamePaused(this))return;
-    if(!FMath::IsNearlyZero(Move.Y))P->Forward(Move.Y);
-    if(!FMath::IsNearlyZero(Move.X))P->Right(Move.X);
+    // Vehicles retain these axes. Centering the active stick must release throttle and steering.
+    const bool PadDriving=bUsingGamepad&&P->Ride();
+    if(PadDriving||!FMath::IsNearlyZero(Move.Y))P->Forward(Move.Y);
+    if(PadDriving||!FMath::IsNearlyZero(Move.X))P->Right(Move.X);
     if(!IsLookInputIgnored()&&(Look.X||Look.Y)){
         const float SightGain=FMath::Lerp(1.f,P->World->State->SightSensitivity*.01f,P->SightBlend);
         auto Rotation=GetControlRotation();

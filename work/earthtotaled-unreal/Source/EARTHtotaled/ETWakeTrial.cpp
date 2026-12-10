@@ -141,6 +141,12 @@ void ETWake::Trial(AETWorld& W,AETCharacter& P) {
         }
         return;
     }
+    // Enter the actual campaign before testing checkpoints. The archive preview deliberately rejects saves.
+    const bool Campaign=Route.StartsWith(TEXT("bug"))||Route.StartsWith(TEXT("frame"))||Route.StartsWith(TEXT("crossed"));
+    if(Campaign&&P.IsTitleContext()){
+        const int Slot=Route.EndsWith(TEXT("airresume"))?8:Route.EndsWith(TEXT("formresume"))?9:1;
+        P.TravelSlot(Slot,true);return;
+    }
     if(Route.EndsWith(TEXT("resume"))){
         const int Expected=Route.EndsWith(TEXT("airresume"))?8:Route.EndsWith(TEXT("formresume"))?9:1;
         if(W.ActiveSlot!=Expected){P.TravelSlot(Expected,true);return;}

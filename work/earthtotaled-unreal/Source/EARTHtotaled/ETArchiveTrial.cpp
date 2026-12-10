@@ -35,7 +35,7 @@ namespace
         FRotator View=FRotator::ZeroRotator;
         double Longitude=0,Span=0;
         FVector2D MapOrigin=FVector2D::ZeroVector;
-        int32 Ammo=0,Volume=0;
+        int32 Ammo=0,Volume=0,BuildCount=0,GoldOre=0;
         void Log(const FString& Message){
             Report.Add(Message);
             FFileHelper::SaveStringArrayToFile(Report,*(Directory/TEXT("archive-results.txt")));
@@ -124,18 +124,40 @@ namespace
                     const auto Id=FGuid::NewGuid();S.Builds.Add(Id,Rig);
                     auto* Device=W.SpawnBuild(Id,Rig);OK=Device!=nullptr;if(OK)P->OpenDevice(Device);
                 }
+                else if(Arg==TEXT("footing")||Arg==TEXT("outcrop")){
+                    auto* Movement=P->GetCharacterMovement();
+                    Movement->StopMovementImmediately();Movement->DisableMovement();
+                    auto Aim=[&](FVector Eye,FVector Target){
+                        W.EnsureRegion({FMath::FloorToInt32(Target.X/W.RegionSize),FMath::FloorToInt32(Target.Y/W.RegionSize)});
+                        P->SetActorLocation(Eye-FVector(0,0,72),false,nullptr,ETeleportType::TeleportPhysics);
+                        PC->SetControlRotation((Target-Eye).Rotation());
+                        FMinimalViewInfo ViewInfo;P->Camera->GetCameraView(0,ViewInfo);
+                    };
+                    if(Arg==TEXT("footing")){
+                        S.BuildStock=6;P->BuildPiece=1;BuildCount=S.Builds.Num();OK=false;
+                        for(int32 I=0;I<40&&!OK;++I){
+                            FVector At(36800+(I%8)*400,6000+(I/8)*400,0);At.Z=W.SurfaceHeight(At.X,At.Y);
+                            Aim(At+FVector(-490,0,290),At);P->RefreshBuild();
+                            FETBuild Site;FString Reason;OK=P->BuildTarget(Site,Reason);
+                        }
+                    }else{
+                        FVector Seam(32000,-15300,W.SurfaceHeight(32000,-15300));
+                        GoldOre=S.Inventory.FindRef(TEXT("goldore"));
+                        Aim(Seam+FVector(0,0,230),Seam-FVector(0,0,300));
+                    }
+                }
                 else if(Arg==TEXT("car")||Arg==TEXT("plane")){
                     S.Wake.Chapter=ETWake::Flight;W.RefreshWake();
                     auto* Vehicle=Arg==TEXT("car")?W.WakeCar:W.WakePlane;
                     OK=IsValid(Vehicle);
                     if(OK){
+                        P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
                         const auto At=Vehicle->GetActorLocation()+FVector(0,-170,45);
                         P->SetActorLocation(At,false);
                         PC->SetControlRotation((Vehicle->GetActorLocation()-At).Rotation());
                         P->Focus=nullptr;P->FocusBuild.Reset();
                     }
-                }else if(Arg==TEXT("stop-vehicle")&&P->Ride()){P->Ride()->State().Flying=false;P->Ride()->State().Speed=0;}
-                else if(Arg==TEXT("title"))P->Title();
+                }else if(Arg==TEXT("title"))P->Title();
                 else if(Arg==TEXT("loop")&&H->TitleMusic&&H->TitleSound){H->TitleMusic->Play(FMath::Max(0.f,H->TitleSound->Duration-.4f));}
                 else OK=false;
             }else if(Op==TEXT("check")){
@@ -168,11 +190,15 @@ namespace
                 else if(Arg==TEXT("unreadable"))OK=UI.Slots.IsValidIndex(8)&&UI.Slots[8].Occupied&&!UI.Slots[8].Readable;
                 else if(Arg==TEXT("quiet-animation"))OK=UI.ReduceMotion&&FMath::Abs(ETTitle::Wrap(UI.Camera.Lon-Longitude))<.01;
                 else if(Arg==TEXT("builder"))OK=P->Building;
+                else if(Arg==TEXT("placed"))OK=S.Builds.Num()==BuildCount+1;
+                else if(Arg==TEXT("mined"))OK=S.Inventory.FindRef(TEXT("goldore"))>GoldOre;
                 else if(Arg==TEXT("borer"))OK=P->Borer;
                 else if(Arg==TEXT("square"))OK=S.SquareBorer;
                 else if(Arg==TEXT("engine"))OK=P->Ride()&&P->Ride()->State().Started;
                 else if(Arg==TEXT("boarded"))OK=P->Ride()!=nullptr;
                 else if(Arg==TEXT("speed"))OK=P->Ride()&&P->Ride()->State().Speed>2;
+                else if(Arg==TEXT("coasting"))OK=P->Ride()&&FMath::IsNearlyZero(P->DriveAxis)&&FMath::IsNearlyZero(P->SteerAxis);
+                else if(Arg==TEXT("parked"))OK=P->Ride()&&!P->Ride()->State().Flying&&FMath::Abs(P->Ride()->State().Speed)<2;
                 else if(Arg==TEXT("airborne"))OK=P->Ride()&&P->Ride()->State().Flying;
                 else if(Arg==TEXT("landed"))OK=P->Ride()&&!P->Ride()->State().Flying;
                 else if(Arg==TEXT("foot"))OK=!P->Ride();
@@ -182,7 +208,9 @@ namespace
             }else OK=false;
             if(!OK){
                 if(FPlatformTime::Seconds()<Deadline&&(Op==TEXT("choose")||Op==TEXT("panel")||Op==TEXT("check")))return true;
-                Log(FString::Printf(TEXT("FAIL %d %s | panel=%s focus=%s selected=%d pad=%d active=%d"),Row+1,*Line,*P->Panel,*H->SpokenFocus.ToString(),UI.Selected,PC->IsUsingGamepad(),FSlateApplication::Get().IsActive()));
+                const auto* Vehicle=P->Ride();
+                const FString VehicleState=Vehicle?FString::Printf(TEXT(" speed=%.1f throttle=%.2f"),Vehicle->State().Speed,P->DriveAxis):FString();
+                Log(FString::Printf(TEXT("FAIL %d %s | panel=%s focus=%s selected=%d pad=%d active=%d%s | %s"),Row+1,*Line,*P->Panel,*H->SpokenFocus.ToString(),UI.Selected,PC->IsUsingGamepad(),FSlateApplication::Get().IsActive(),*VehicleState,*W.Notice));
                 FPlatformMisc::RequestExit(false);return false;
             }
             if(Op!=TEXT("axis")||Words.Last()==TEXT("1"))Log(TEXT("PASS ")+Line);

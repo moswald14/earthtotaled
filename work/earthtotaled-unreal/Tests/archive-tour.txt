@@ -114,12 +114,21 @@ tap Gamepad_LeftShoulder
 choose pad-build
 check builder
 tap Gamepad_RightShoulder
+fixture footing
+wait 3
+tap Gamepad_RightTrigger
+check placed
 tap Gamepad_FaceButton_Right
 tap Gamepad_LeftShoulder
 choose pad-borer
 check borer
 tap Gamepad_RightShoulder
 check square
+fixture outcrop
+wait 3
+down Gamepad_RightTrigger
+check mined
+up Gamepad_RightTrigger
 tap Gamepad_LeftShoulder
 choose pad-borer
 fixture car
@@ -127,10 +136,13 @@ tap Gamepad_FaceButton_Left
 check boarded
 tap Gamepad_RightShoulder
 check engine
-axis Gamepad_LeftY 1 8
+axis Gamepad_LeftY .55 2
 check speed
-axis Gamepad_LeftY 0 1
-fixture stop-vehicle
+axis Gamepad_LeftY 0 2
+check coasting
+down Gamepad_FaceButton_Bottom
+check parked
+up Gamepad_FaceButton_Bottom
 tap Gamepad_FaceButton_Left
 check foot
 fixture plane
@@ -139,13 +151,14 @@ check boarded
 tap Gamepad_RightShoulder
 check engine
 down Gamepad_FaceButton_Bottom
-axis Gamepad_LeftY 1 25
+axis Gamepad_LeftY 1 2
 check speed
 check airborne
 up Gamepad_FaceButton_Bottom
 down Gamepad_FaceButton_Right
-axis Gamepad_LeftY -1 35
+axis Gamepad_LeftY -1 2
 check landed
+check parked
 up Gamepad_FaceButton_Right
 axis Gamepad_LeftY 0 1
 tap Gamepad_FaceButton_Left
@@ -154,6 +167,8 @@ controller disconnect
 panel pause
 controller reconnect
 panel pause
+axis Gamepad_LeftY 0 2
+axis Gamepad_RightX 0 2
 choose resume
 panel play
 down Gamepad_RightTrigger
@@ -167,6 +182,15 @@ panel play
 check safe
 up Gamepad_RightTrigger
 axis Gamepad_LeftY 0 2
+remember paused
+down Gamepad_RightTrigger
+window inactive
+wait 4
+check safe
+window active
+wait 3
+check safe
+up Gamepad_RightTrigger
 tap Gamepad_Special_Right
 panel pause
 choose pad-settings
