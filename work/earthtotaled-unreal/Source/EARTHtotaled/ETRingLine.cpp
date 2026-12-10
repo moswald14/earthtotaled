@@ -1,4 +1,5 @@
 #include "ETRingLine.h"
+#include "ETGamepad.h"
 #include "ETGame.h"
 #include "ETRailDistricts.h"
 #include "Components/BoxComponent.h"
@@ -250,25 +251,26 @@ FString AETRingLine::Prompt(const AETCharacter& P) const
     const auto Line=ETRing::ServiceName(Service);
     if(Riding(P)) {
         const int City=ETRing::CityAt(Service,Phase.Stop);
-        return Phase.Docked?FString::Printf(TEXT("%s  /  %s  /  %s  /  Space to get off  /  %ds"),Line,ETRing::CityName(City),ETRailDistrict::Get(City).Yard,FMath::CeilToInt(Phase.Seconds)):
+        return Phase.Docked?FString::Printf(TEXT("%s  /  %s  /  %s  /  %s to get off  /  %ds"),Line,ETRing::CityName(City),ETRailDistrict::Get(City).Yard,*ETGamepad::Hint(P,TEXT("Space"),TEXT("A")),FMath::CeilToInt(Phase.Seconds)):
             FString::Printf(TEXT("%s  /  %d km/h  /  %s in %ds"),Line,FMath::RoundToInt(Phase.Speed*.036),ETRing::CityName(City),FMath::CeilToInt(Phase.Seconds));
     }
     if(IsValid(P.Focus)||P.FocusBuild.IsValid()||P.TreeInReach) return {};
     bool Street=false; const int I=BoardingArea(P,Street);
     if(I==INDEX_NONE) return {};
+    const FString Use=ETGamepad::Hint(P,TEXT("[E]"),TEXT("[X]"));
     if(Street) {
         const int City=ETRing::CityAt(Service,I),Link=ETRing::Connection(City);
         if(Link!=INDEX_NONE) {
             const bool Eastward=ETRing::Shuttle(Service)?City>=ETRing::Stops:City<ETRing::Stops;
             const int Other=ETRing::Shuttle(Service)?City/ETRing::Stops:Link;
-            return FString::Printf(TEXT("[E] Lift to %s  /  %s: 68 m %s"),Line,ETRing::ServiceName(Other),Eastward?TEXT("east"):TEXT("west"));
+            return FString::Printf(TEXT("%s Lift to %s  /  %s: 68 m %s"),*Use,Line,ETRing::ServiceName(Other),Eastward?TEXT("east"):TEXT("west"));
         }
-        return FString::Printf(TEXT("[E] Lift to %s  /  M then L for local loot"),Line);
+        return FString::Printf(TEXT("%s Lift to %s  /  %s"),*Use,Line,*ETGamepad::Hint(P,TEXT("M then L for local loot"),TEXT("Open the atlas, then D-pad up for local loot")));
     }
-    if(Platform(I).InverseTransformPosition(P.GetActorLocation()).Y>=735) return FString::Printf(TEXT("[E] Street exit  /  %s"),ETRailDistrict::Get(ETRing::CityAt(Service,I)).Yard);
-    if(Phase.Docked&&Phase.Stop==I) return FString::Printf(TEXT("%s docked  /  Space across the yellow edge  /  street lift at rear"),Line);
+    if(Platform(I).InverseTransformPosition(P.GetActorLocation()).Y>=735) return FString::Printf(TEXT("%s Street exit  /  %s"),*Use,ETRailDistrict::Get(ETRing::CityAt(Service,I)).Yard);
+    if(Phase.Docked&&Phase.Stop==I) return FString::Printf(TEXT("%s docked  /  %s across the yellow edge  /  street lift at rear"),Line,*ETGamepad::Hint(P,TEXT("Space"),TEXT("A")));
     const double ETA=FMath::Fmod(ETRing::DockTime(Service,I)-Clock()+ETRing::Period(Service),ETRing::Period(Service));
-    return FString::Printf(TEXT("[E] Wait for %s  /  arrives in %ds  /  street lift at rear"),Line,FMath::CeilToInt(ETA));
+    return FString::Printf(TEXT("%s Wait for %s  /  arrives in %ds  /  street lift at rear"),*Use,Line,FMath::CeilToInt(ETA));
 }
 bool AETRingLine::UseStation(AETCharacter& P)
 {

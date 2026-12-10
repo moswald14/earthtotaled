@@ -134,9 +134,9 @@ void AETWorld::RunGeologyChecks(AETCharacter* P,TFunctionRef<void(bool,const FSt
     };
     Prepare({1000,-2750,0}); Prepare({-2000,-4400,0});
     State->RetroDisplay=true; P->ApplyFieldDisplay();
-    Check(Material(TEXT("FieldDisplay"))&&State->RetroDisplay&&P->Camera->PostProcessSettings.WeightedBlendables.Array.Num()>0,TEXT("PS1 scene display is cooked and active on the player camera"));
+    Check(Material(TEXT("FieldDisplay"))&&State->RetroDisplay&&P->Camera->PostProcessSettings.WeightedBlendables.Array.Num()>0,TEXT("PS2 display is cooked and active on the player camera"));
     P->Pause(); P->Action(TEXT("field-display"));
-    Check(!State->RetroDisplay&&P->Camera->PostProcessSettings.WeightedBlendables.Array.IsEmpty(),TEXT("Pause display control restores native scene rendering"));
+    Check(!State->RetroDisplay&&P->Camera->PostProcessSettings.WeightedBlendables.Array.Num()==1,TEXT("Clean PS2 display retains a single camera pass"));
     P->Action(TEXT("field-display")); P->ClosePanel();
     P->ToggleBorer();
     Check(P->Borer&&P->Gun->GetStaticMesh()&&P->Gun->GetStaticMesh()->GetFName()==TEXT("SM_SurveyBorer"),TEXT("Player can equip the original survey borer on an existing arsenal"));

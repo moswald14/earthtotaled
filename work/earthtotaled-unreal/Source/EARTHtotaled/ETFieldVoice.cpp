@@ -1,4 +1,6 @@
 #include "ETGame.h"
+#include "ETCommandUI.h"
+#include "ETCityscape.h"
 #include "ETField.h"
 #include "ETWake.h"
 #include "ETWakeVehicle.h"
@@ -57,6 +59,7 @@ void AETCharacter::HearContext()
     if(IsValid(Focus)){World->QueueWords(TEXT("Suit"),TEXT("Press E. ")+Focus->Label);return;}
     if(TreeInReach){World->QueueWords(TEXT("Suit"),TEXT("Press E to fell this tree for timber and field experience."));return;}
     if(auto* N=NearbyWake()){World->QueueWords(TEXT("Suit"),TEXT("Press E. ")+N->Label);return;}
+    if(ETCommandUI::FieldDirection(*this))return;
     if(!S.FreeRoam){
         const auto Delta=ETWake::Waypoint(*World)-FVector2D(GetActorLocation());
         const double Angle=FMath::FindDeltaAngleDegrees(double(GetControlRotation().Yaw),FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X)));
@@ -80,6 +83,9 @@ void AETCharacter::HearContext()
 void AETCharacter::SpeakPanel(bool Full)
 {
     if(!World||!World->State||Panel==TEXT("travel")||Panel==TEXT("arrival")||Panel==TEXT("console"))return;
+    if(Panel==TEXT("rail-command")||Panel==TEXT("rail-works")){World->QueueWords(TEXT("Dispatch"),ETCommandUI::Summary(*this));return;}
+    if(Panel==TEXT("rail-watch")){World->QueueWords(TEXT("Nora"),TEXT("Live squad camera. You're seeing the same soldiers you can follow on foot. Escape returns you to the dispatch desk."));return;}
+    if(Panel==TEXT("rail-victory")){World->Speak(TEXT("wakeapexvictory"));return;}
     if(Panel==TEXT("title")&&InstalledChoice.IsEmpty()){World->Speak(TEXT("wakefieldmenu"));return;}
     if(Panel==TEXT("skills")){World->Speak(TEXT("wakefieldskills"));return;}
     if(Panel==TEXT("aim-controls")){
@@ -91,7 +97,8 @@ void AETCharacter::SpeakPanel(bool Full)
         const bool Pin=S.MapPins.IsValidIndex(S.TrackedPin);
         const auto Delta=(Pin?S.MapPins[S.TrackedPin]:ETNav::Refuge(ETNav::District(Here)))-Here;
         const double Bearing=ETNav::Bearing(Delta);
-        World->QueueWords(TEXT("Suit"),FString::Printf(TEXT("%s. %.0f metres, compass bearing %.0f. C tracks the nearest city. R shows the trains. L shows local loot. M returns to the world."),Pin?TEXT("Your pin"):TEXT("Nearest city"),Delta.Size()/100,Bearing));
+        const auto Destination=Pin?ETCityscape::PinLabel(S.MapPins[S.TrackedPin],S.TrackedPin,S.Seed,S.RailSeed()):FString(TEXT("Nearest city"));
+        World->QueueWords(TEXT("Suit"),FString::Printf(TEXT("%s. %.0f metres, compass bearing %.0f. H opens rail command. C tracks the nearest city. R shows the trains. L shows local loot. M returns to the world."),*Destination,Delta.Size()/100,Bearing));
         return;
     }
     if(Panel==TEXT("wake")){

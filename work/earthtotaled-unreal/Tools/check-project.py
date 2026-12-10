@@ -79,6 +79,15 @@ check(uv_ok,'Roof panels have usable texture tangents on every triangle')
 v,f=mesh(art/'SM_Tenement.obj')
 for floor in range(3):
     check(not ray(v,f,(0,-800,92+floor*380),(0,-300,92+floor*380)),'Every apartment storey has a doorway')
+for venue,counter in [('AtomWorks',1440),('Bowl',920),('Capitol',1110),('RecordsHall',1110),('MarketHall',490)]:
+    v,f=mesh(art/f'SM_City{venue}.obj')
+    for x in (-36,0,36):
+        for z in (35,175):
+            check(not ray(v,f,(x,2750,z),(x,counter+125,z)),f'{venue} has walking clearance from the public entrance')
+    check(ray(v,f,(0,counter+135,25),(0,counter+135,-16)),f'{venue} has a walkable floor at the stock counter')
+for shop,front in [('DockLoft',-650),('GrowersShed',-650),('TimberShed',-650),('Arcade',700)]:
+    v,f=mesh(art/f'SM_City{shop}.obj')
+    check(not ray(v,f,(120,front,98),(120,140,98)),f'{shop} has an open ground-floor aisle')
 for p in art.glob('*.png'):
     data=p.read_bytes(); check(data[:8]==b'\x89PNG\r\n\x1a\n','Valid texture header: '+p.name)
     pos=8
@@ -129,7 +138,7 @@ for name in ['Concrete','Steel','Ground','Wood']:
     data=(art/('T_'+name+'_BaseColor.png')).read_bytes()
     check(struct.unpack('>II',data[16:24])==(2048,2048),'2048px main surface texture: '+name)
 dialogue=json.loads((ROOT/'Content/Data/dialogue.json').read_text(encoding='utf-8-sig'))
-check(len(dialogue['lines'])==70,'Character, opening, archive, field practice and MegaWAKE dialogue catalog')
+check(len(dialogue['lines'])==81,'Character, opening, field practice, MegaWAKE and rail campaign dialogue catalog')
 check(len({line['id'] for line in dialogue['lines']})==len(dialogue['lines']),'Unique voice identifiers')
 for line in dialogue['lines']:
     voice_dir=ROOT/'Content/Data/Voices' if line['id'].startswith('wake') else art

@@ -35,6 +35,7 @@ void AETHUD::DrawReclamation(AETCharacter* P)
     } else {
         const auto* T=P->World->State->Towns.Find(P->BoardCell);
         Add(TEXT("mark-tower"),TEXT("Track hill cistern"));Add(TEXT("mark-town"),TEXT("Track nearest infestation"));
+        if(ETConquest::Held(*P->World->State,ETConquest::Site(P->BoardCell)))Add(TEXT("rail-works"),TEXT("City specialization & stores"));
         if(T&&T->Claimed) {
             Add(TEXT("deposit"),TEXT("Fund watch / 20 wrappers"));
             if(T->Defenses==0) Add(TEXT("walls"),TEXT("Build walls / 48 wrappers"));

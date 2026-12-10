@@ -23,6 +23,27 @@ Choose Game updates on the title or pause menu to install a release and continue
 your survivor. If your old shortcut opens to a black screen, run EARTHtotaled-Setup.exe
 and choose Install and play. Pin EARTHtotaled from Start to follow future updates.
 
+After the crash, two Shelter 09 volunteers set out on foot for Cinder Quay.
+Walk beside them, ride ahead on the train, or watch through their field camera.
+In a human city open Esc > Rail command (or M then H) to watch or issue orders.
+Each secured city trains one soldier every 30 minutes of active play, starting
+when that city is freed. Later towns field larger groups and armored walkers.
+Secure both train rings, both inner cities and then the Apex. F3 reads dispatch.
+
+Look for the broadcast mast at Signal Heights, brick lofts at Cinder Quay and
+open growing sheds in East Orchard. Explore Cinder Bowl at Kiln Exchange, the
+old nuclear station at Amber Works and the domed Capitol at the Apex. Zoom in
+on M and click the civic marker to track a landmark. Approach from the street
+and press E at its public supply cache. Each cache can be searched once.
+
+Select a green city in Rail Command and open City specialization & stores.
+Farm makes 3 field rations, Water makes 2 bottles, and Candybar makes 12
+wrappers every 10 minutes of active play. Attack trains an extra soldier every
+30 minutes. Each city keeps its regular recruit. Visit the city to collect at
+the settlement board or in Rail Command. Changing the crew keeps finished stock.
+Near a highway ambush, the watch may radio its distance and compass bearing.
+Find the amber squad on M. Fight beside the watch or let them handle the patrol.
+
 Explore freely starts at Shelter 09 with your Drifter .44. Search caches or fell
 trees with E. Two field finds earn an extra skill point and five earn a second.
 K opens skills. 1 previews Light Footed, 2 previews Clean Shot, Enter trains.
@@ -127,7 +148,7 @@ From 19:00 until 06:00, roaming Supertech patrols, Bug raiders and predators eme
 Infested cities and faction front lines stay dangerous by day.
 Use daylight to harvest and build. Deer, settlers and Greenline stay in the world.
 At dawn roaming hostiles withdraw and raids pause. Highway factions keep fighting.
-Each destroyed Supertech hull releases two flying shard drones. Take cover from
+One head lifts from each destroyed Supertech Warden and unfolds its rotors. Take cover from
 their fire. Bug runners close in while spitters attack from a distance.
 All ten guns have unlimited reserve ammunition. Magazines still need time to
 reload. Dealing damage to hostiles upgrades that particular gun automatically.
@@ -141,7 +162,7 @@ Tunnels and depleted veins are saved. Existing tunnels are still accessible.
 The K skill web shows the next XP threshold. Select a perk to inspect it and
 choose Learn perk to spend points. Each survivor level grants one point.
 Two iron ore make one alloy sheet at a workbench. SALT-7 pays 12 candybar
-wrappers for one gold ore. Escape > Display switches between PS1 and native.
+wrappers for one gold ore. Escape > Display switches between clean and dithered PS2 rendering.
 
 WASD move / mouse look / Shift sprint / tap Space to jump / hold Space to jet
 Left mouse fire / right mouse aim / R reload / 1-0 or wheel to select a gun

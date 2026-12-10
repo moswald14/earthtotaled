@@ -25,19 +25,17 @@ bool ETAgentMovement::FindGroundSpawn(AETWorld& W,FVector& Position) {
     return false;
 }
 
-void ETAgentMovement::Face(AETAgent& A,FVector D,float Delta) {
+void ETAgentMovement::Face(AActor& A,FVector D,float Delta) {
     if(!D.IsNearlyZero())A.SetActorRotation(FRotator(0,FMath::FixedTurn(float(A.GetActorRotation().Yaw),float(D.Rotation().Yaw),330.f*Delta),0));
 }
 
-void ETAgentMovement::Walk(AETAgent& A,FVector Direction,float Speed,float Delta,AActor* Target) {
+FVector ETAgentMovement::GroundStep(AActor& A,AETWorld& World,FVector Direction,float Speed,float Delta,AActor* Target,bool Bug,float Hand) {
     Direction=Direction.GetSafeNormal2D();
-    if(Direction.IsNearlyZero())return;
-    const float Hand=(GetTypeHash(A.Id)&1)?1.f:-1.f;
+    if(Direction.IsNearlyZero())return FVector::ZeroVector;
     const FVector Start=A.GetActorLocation();
     FVector Here=Start;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ETGroundAgent),false,&A);
     if(Cast<APawn>(Target)||Cast<AETAgent>(Target))Query.AddIgnoredActor(Target);
-    const bool Bug=A.IsBrood();
     double Left=Speed*FMath::Clamp(Delta,0.f,.5f);
     while(Left>.01) {
         const double Step=FMath::Min(Left,40.);Left-=Step;
@@ -52,7 +50,7 @@ void ETAgentMovement::Walk(AETAgent& A,FVector Direction,float Speed,float Delta
                 if(Angle==0.f)Tangent=FVector::CrossProduct(FVector::UpVector,Obstacle.ImpactNormal).GetSafeNormal2D()*Hand;
                 continue;
             }
-            if(Bug&&!A.World->Geology->BugCanStep(Here,Next))continue;
+            if(Bug&&!World.Geology->BugCanStep(Here,Next))continue;
             FHitResult Floor;
             if(!A.GetWorld()->LineTraceSingleByChannel(Floor,Next+FVector(0,0,64),Next-FVector(0,0,118),ECC_Visibility,Query)||!Walkable(Floor))continue;
             Next.Z=Floor.ImpactPoint.Z+8.;
@@ -69,6 +67,11 @@ void ETAgentMovement::Walk(AETAgent& A,FVector Direction,float Speed,float Delta
         if(A.GetWorld()->LineTraceSingleByChannel(Floor,Here+FVector(0,0,8),Here-FVector(0,0,6000),ECC_Visibility,Query)&&Walkable(Floor)&&Floor.ImpactPoint.Z+24.<Here.Z)
             A.SetActorLocation(Here-FVector(0,0,FMath::Min(Here.Z-Floor.ImpactPoint.Z-8.,650.*Delta)));
     }
+    return Moved;
+}
+
+void ETAgentMovement::Walk(AETAgent& A,FVector Direction,float Speed,float Delta,AActor* Target) {
+    const FVector Moved=GroundStep(A,*A.World,Direction,Speed,Delta,Target,A.IsBrood(),(GetTypeHash(A.Id)&1)?1.f:-1.f);
     if(A.Parts.Num()&&A.FlinchTime<=0&&A.Kind!=TEXT("bear")&&A.Kind!=TEXT("deer")){
         const float Stride=Moved.Size2D()>1?FMath::Sin(A.Phase*(A.Kind==TEXT("walker")?6.f:10.f)):0.f;
         A.Parts[0]->SetRelativeRotation(FRotator(Stride*2.f,0,Stride*1.6f));

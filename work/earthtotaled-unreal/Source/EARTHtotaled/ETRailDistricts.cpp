@@ -1,4 +1,5 @@
 #include "ETRailDistricts.h"
+#include "ETCityscape.h"
 #include "ETGame.h"
 #include "Components/PointLightComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -79,6 +80,13 @@ void AETRegion::AddRailQuarter()
         auto* Stand=Put(TEXT("SM_Sign"),TEXT("Greenline"),P);
         const int Link=ETRing::Connection(City);
         FString Directions=FString(Q.Yard).ToUpper()+TEXT("\n")+Q.Places[0].Name+TEXT("  /  ")+Q.Places[1].Name;
+        const auto Town=ETNav::District(Stop);
+        const auto Kind=ETCityscape::Plan(Town,World->State->Seed).Venue;
+        if(Kind!=ETCityscape::EVenue::None){
+            const auto Walk=ETCityscape::Address(Town,World->State->RailSeed())-Board;
+            Directions+=FString::Printf(TEXT("\n%s  /  %.0f m %s"),ETCityscape::Name(Town,Kind),Walk.Size()/100.,
+                                        Walk.X<0?TEXT("SW"):TEXT("SE"));
+        }
         if(Link!=INDEX_NONE) Directions+=FString::Printf(TEXT("\n%s  /  68 m %s"),ETRing::ServiceName(Link),City<8?TEXT("east"):TEXT("west"));
         Letter(Stand,Directions,P+FVector(0,-20,330),-90,26);
         Letter(Stand,Directions,P+FVector(0,20,330),90,26);
@@ -86,9 +94,11 @@ void AETRegion::AddRailQuarter()
     if(City==0) return; // The original shelter streets have their own placed landmarks.
     const auto& Style=Street(City);
     const FVector2D Town=FVector2D(ETNav::District(Stop))*ETNav::DistrictSpacing;
+    const auto Plan=ETCityscape::Plan(ETNav::District(Stop),World->State->Seed);
     TArray<FTransform> StreetFixtures;
     for(int Row=-3;Row<=3;++Row) for(int Col=-3;Col<=3;++Col) {
         if((3*Row+Col+City)%Style.Spacing!=0||(Col==0&&Row==-2)) continue;
+        if(FMath::Abs(Row-Plan.Core.Y)+FMath::Abs(Col-Plan.Core.X)>3) continue;
         const FVector2D Yard=Town+FVector2D(Col*6400.,Row*6400.+1630.);
         if(!Owns(Yard)) continue;
         const double Turn=City==8||City==9?25.:((Col%2)?180.:0.);

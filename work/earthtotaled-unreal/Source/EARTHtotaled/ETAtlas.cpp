@@ -1,8 +1,11 @@
 #include "ETWakeVehicle.h"
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETGamepad.h"
+#include "ETConquest.h"
 #include "ETRingLine.h"
 #include "ETRailDistricts.h"
+#include "ETCityscape.h"
 #include "ETWarClock.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -200,13 +203,36 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
         }
     }
     for(const auto& Label:RoadLabels) Text(Label.Value,Label.Key.X,Label.Key.Y,Sage,.82*U);
+    if(Chart.Span<=85000) for(int Y=From.Y;Y<=To.Y;++Y) for(int X=From.X;X<=To.X;++X) {
+        const FIntPoint Cell(X,Y);
+        const auto Kind=ETCityscape::Plan(Cell,S.Seed).Venue;
+        if(Kind==ETCityscape::EVenue::None) continue;
+        const auto Pixel=Chart.Plot(ETCityscape::Address(Cell,S.RailSeed()));
+        const FBox2D Inside(Screen.Min+FVector2D(8*U),Screen.Max-FVector2D(8*U));
+        if(!Inside.IsInsideOrOn(Pixel)) continue;
+        const bool Searched=S.Consumed.Contains(ETCityscape::CacheId(Cell));
+        const auto Color=Searched?Sage:Gold;
+        DrawRect(Panel,Pixel.X-6*U,Pixel.Y-6*U,12*U,12*U);
+        Line(*this,Pixel+FVector2D(-5,-1)*U,Pixel+FVector2D(0,-5)*U,Color,1.7*U);
+        Line(*this,Pixel+FVector2D(0,-5)*U,Pixel+FVector2D(5,-1)*U,Color,1.7*U);
+        Line(*this,Pixel+FVector2D(-4,4)*U,Pixel+FVector2D(4,4)*U,Color,1.7*U);
+        for(int J:{-3,0,3}) Line(*this,Pixel+FVector2D(J,0)*U,Pixel+FVector2D(J,3)*U,Color,1.5*U);
+        if(!Small){
+            const FString Title=FString(ETCityscape::Name(Cell,Kind))+(Searched?TEXT(" (searched)"):TEXT(""));
+            float TW,TH;GetTextSize(Title,TW,TH,GEngine->GetSmallFont(),.9*U);
+            const double Left=FMath::Clamp(Pixel.X+7*U,Inside.Min.X,FMath::Max(Inside.Min.X,Inside.Max.X-TW));
+            const double Top=FMath::Clamp(Pixel.Y+4*U,Inside.Min.Y,FMath::Max(Inside.Min.Y,Inside.Max.Y-TH));
+            DrawRect(Panel,Left-1,Top,TW+3,TH);Text(Title,Left,Top,Color,.9*U);
+        }
+    }
     // Clip first, so a waypoint on the other side of the world can never create an unbounded dotted line.
     FVector2D A=Here,B=Tracked;
     if(ETNav::Clip(Box,A,B)) {
         A=Chart.Plot(A); B=Chart.Plot(B); const auto D=(B-A).GetSafeNormal(); const double Length=FVector2D::Distance(A,B);
         for(double T=0;T<Length;T+=12*U) Line(*this,A+D*T,A+D*FMath::Min(T+5*U,Length),S.TrackedPin==INDEX_NONE?Gold:Blue,1.5);
     }
-    auto Marker=[&](FVector2D Place,bool IsCity,bool Active,const FString& Label) {
+    auto Marker=[&](FVector2D Place,bool IsCity,bool Active,const FString& Label,FLinearColor Accent=FLinearColor::Transparent) {
+        const FLinearColor Color=Accent.A>0?Accent:(IsCity?Gold:Blue);
         const FVector2D Raw=Chart.Plot(Place),Middle=Chart.Position+Chart.Size*.5;
         const FBox2D Inset(Screen.Min+FVector2D(12*U),Screen.Max-FVector2D(12*U));
         auto Pixel=Raw;
@@ -214,13 +240,13 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
             if(!Active||(!Small&&!Inset.IsInsideOrOn(Chart.Plot(Here)))) return;
             const auto Origin=Small?Middle:Chart.Plot(Here);
             auto Start=Origin; if(!ETNav::Clip(Inset,Start,Pixel)) return;
-            const auto D=(Raw-Origin).GetSafeNormal(); Arrow(*this,Pixel-D*3*U,D,5*U,IsCity?Gold:Blue); Pixel-=D*10*U;
+            const auto D=(Raw-Origin).GetSafeNormal(); Arrow(*this,Pixel-D*3*U,D,5*U,Color); Pixel-=D*10*U;
         }
-        Pin(*this,Pixel,(Active?7:5)*U,IsCity,IsCity?Gold:Blue);
+        Pin(*this,Pixel,(Active?7:5)*U,IsCity,Color);
         if(!Small&&!Label.IsEmpty()) {
             float TW,TH; const float Font=1.f*U; GetTextSize(Label,TW,TH,GEngine->GetSmallFont(),Font);
             const FVector2D At(FMath::Clamp(Pixel.X+11*U,Screen.Min.X+3,Screen.Max.X-TW-8),FMath::Clamp(Pixel.Y-TH-7*U,Screen.Min.Y+3,Screen.Max.Y-TH-3));
-            DrawRect(Panel,At.X-3,At.Y-1,TW+6,TH+2); Text(Label,At.X,At.Y,IsCity?Gold:Blue,Font);
+            DrawRect(Panel,At.X-3,At.Y-1,TW+6,TH+2); Text(Label,At.X,At.Y,Color,Font);
         }
     };
     for(const auto& Site:Sites) {
@@ -257,7 +283,15 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
         if(!S.FreeRoam)Marker(ETWake::Waypoint(W),false,true,TEXT("MegaWAKE / ")+ETWake::Destination(S.Wake));
         if(S.Wake.HasCar()&&W.WakeCar)Marker(FVector2D(W.WakeCar->GetActorLocation()),false,false,TEXT("Roadster"));
         if(S.Wake.HasPlane()&&W.WakePlane)Marker(FVector2D(W.WakePlane->GetActorLocation()),false,false,TEXT("Survey plane"));}
-    for(int I=0;I<S.MapPins.Num();++I) Marker(S.MapPins[I],false,I==S.TrackedPin,ETRailDistrict::PinLabel(S.MapPins[I],I));
+    if(S.Conquest.Active&&!S.Conquest.Won){
+        const auto InkGreen=FLinearColor(.47f,.98f,.66f);
+        const int Goal=ETConquest::Target(S);
+        if(Goal!=INDEX_NONE)Marker(ETConquest::Objective(Goal),false,true,FString(TEXT("Objective / "))+ETConquest::Name(Goal),InkGreen);
+        const FLinearColor Distress(1.f,.61f,.23f);
+        if(S.Conquest.MarchTo!=INDEX_NONE&&S.Conquest.MarchLeft>0)Marker(ETConquest::ColumnPosition(S),false,S.Conquest.MainRoad.Blocked,S.Conquest.MainRoad.Blocked?TEXT("Watch needs help"):TEXT("Human squad"),S.Conquest.MainRoad.Blocked?Distress:InkGreen);
+        if(S.Conquest.Incoming>0)Marker(ETConquest::ReliefPosition(S),false,S.Conquest.ReliefRoad.Blocked,S.Conquest.ReliefRoad.Blocked?TEXT("Relief needs help"):TEXT("Relief squad"),S.Conquest.ReliefRoad.Blocked?Distress:InkGreen);
+    }
+    for(int I=0;I<S.MapPins.Num();++I) Marker(S.MapPins[I],false,I==S.TrackedPin,ETCityscape::PinLabel(S.MapPins[I],I,S.Seed,S.RailSeed()));
     const auto PlayerPos=Chart.Plot(Here);
     if(FBox2D(Screen.Min+FVector2D(9*U),Screen.Max-FVector2D(9*U)).IsInsideOrOn(PlayerPos))
         Arrow(*this,PlayerPos,FVector2D(FRotator(0,P->GetControlRotation().Yaw,0).Vector()),Small?8*U:10*U,Ink);
@@ -281,11 +315,10 @@ void AETHUD::DrawNavigation(AETCharacter* P)
         if(Degree%45==0) TickText(*this,Winds[Degree/45],{X,Y+2*U},Ink,1.02*U);
     }
     DrawLine(Mid,Y+24*U,Mid,Y+35*U,Ink,2.4);
-    auto BearingMark=[&](FVector2D T,bool IsCity) {
+    auto BearingMark=[&](FVector2D T,bool IsCity,FLinearColor Color) {
         const auto D=T-Here; if(D.Size()<225) return;
         const double Offset=FMath::FindDeltaAngleDegrees(Heading,ETNav::Bearing(D));
         const float X=Mid+FMath::Clamp(Offset,-58.,58.)*W/124.;
-        const FLinearColor Color=IsCity?Gold:Blue;
         Pin(*this,{X,Y+36*U},4.5*U,IsCity,Color);
         if(FMath::Abs(Offset)>58) {
             const float Dir=Offset<0?-1:1;
@@ -293,7 +326,11 @@ void AETHUD::DrawNavigation(AETCharacter* P)
             DrawLine(X+Dir*7*U,Y+34*U,X+Dir*9*U,Y+36*U,Color,1.5);
         }
     };
-    BearingMark(City,true); if(S.MapPins.IsValidIndex(S.TrackedPin)) BearingMark(S.MapPins[S.TrackedPin],false);
+    BearingMark(City,true,Gold); if(S.MapPins.IsValidIndex(S.TrackedPin)) BearingMark(S.MapPins[S.TrackedPin],false,Blue);
+    if(S.Conquest.Active&&!S.Conquest.Won){
+        const int Goal=ETConquest::Target(S);
+        if(Goal!=INDEX_NONE)BearingMark(ETConquest::Objective(Goal),false,FLinearColor(.47f,.98f,.66f));
+    }
     const FString Reading=FString::Printf(TEXT("%03d°   %s"),FMath::RoundToInt(Heading)%360,Winds[FMath::RoundToInt(Heading/45.)%8]);
     Text(Reading,Left+8*U,Y+47*U,Ink,.90*U);
     FString Travel=FVector2D::Distance(Here,City)<300?FString(TEXT("At "))+ETNav::RefugeName(Cell):FString(TEXT("City  "))+ETNav::Distance(FVector2D::Distance(Here,City));
@@ -304,12 +341,13 @@ void AETHUD::DrawNavigation(AETCharacter* P)
     FillBox(*this,FBox2D(Top-FVector2D(3,3),Top+FVector2D(Side+3,Side+23*U)),Panel);
     const ETNav::FChart Mini{Top,FVector2D(Side),Here,26500.}; DrawChart(P,Mini,true);
     Text(TEXT("N"),Top.X+5,Top.Y+2,Ink,.9*U);
-    FString Nearby=TEXT("M   Field atlas");
+    const FString OpenMapKey=ETGamepad::Hint(*P,TEXT("M   "),TEXT("D-Up   "));
+    FString Nearby=OpenMapKey+TEXT("Field atlas");
     if(auto* Region=P->World->Regions.FindRef({FMath::FloorToInt32(Here.X/AETWorld::RegionSize),FMath::FloorToInt32(Here.Y/AETWorld::RegionSize)})) {
         double Nearest=800;
         for(const auto& Road:Region->LocalRoads) {
             const double D=Road.Distance(Here);
-            if(D<Road.Width*.5+135&&D<Nearest) {Nearby=FString(TEXT("M   "))+Road.Name;Nearest=D;}
+            if(D<Road.Width*.5+135&&D<Nearest) {Nearby=OpenMapKey+Road.Name;Nearest=D;}
         }
     }
     Text(Nearby,Top.X+3,Top.Y+Side+3,Sage,.85*U);
@@ -321,7 +359,7 @@ void AETHUD::DrawAtlas(AETCharacter* P)
     const auto& S=*P->World->State; const FVector2D Here(P->GetActorLocation()); const auto Cell=ETNav::District(Here);
     const bool Pinned=S.MapPins.IsValidIndex(S.TrackedPin);
     const auto Dest=Pinned?S.MapPins[S.TrackedPin]:ETNav::Refuge(Cell);
-    const FString Route=Pinned?ETRailDistrict::PinLabel(S.MapPins[S.TrackedPin],S.TrackedPin):ETNav::RefugeName(Cell);
+    const FString Route=Pinned?ETCityscape::PinLabel(S.MapPins[S.TrackedPin],S.TrackedPin,S.Seed,S.RailSeed()):ETNav::RefugeName(Cell);
     DrawRect(FLinearColor(.015,.027,.023,.985),0,0,View.X,View.Y);
     const float X=Chart.Position.X;
     Text(TEXT("FIELD ATLAS"),X,16*U,Ink,1.9*U);
@@ -357,12 +395,14 @@ void AETHUD::DrawAtlas(AETCharacter* P)
         }
     }
     const TCHAR* Labels[]={TEXT("−  Zoom out"),TEXT("+  Zoom in"),TEXT("Home  /  Player"),TEXT("C  /  Nearest city"),TEXT("Del  /  Remove pin"),TEXT("M  /  Back")};
+    const TCHAR* PadLabels[]={TEXT("LB  /  Zoom out"),TEXT("RB  /  Zoom in"),TEXT("Y  /  Player"),TEXT("D-Left  /  City"),TEXT("X  /  Remove pin"),TEXT("B  /  Back")};
+    const bool Pad=ETGamepad::UsingGamepad(*P);
     for(int I=0;I<6;++I) {
         const auto B=ETNav::AtlasButton(Chart,I);
         FillBox(*this,B,FLinearColor(.10,.15,.119));
-        TickText(*this,Labels[I],{B.GetCenter().X,B.Min.Y+6*U},I==4&&!Pinned?Sage:Ink,1.02*U);
+        TickText(*this,Pad?PadLabels[I]:Labels[I],{B.GetCenter().X,B.Min.Y+6*U},I==4&&!Pinned?Sage:Ink,1.02*U);
     }
-    Text(P->MapMessage.IsEmpty()?TEXT("R  Rail network    ·    L  Local stops & loot    ·    Click to track    ·    Drag to pan    ·    Scroll to zoom"):P->MapMessage,
+    Text(P->MapMessage.IsEmpty()?(Pad?TEXT("R3  Rail command    ·    D-Right  Trains    ·    D-Up  Loot    ·    LS  Pan"):TEXT("H  Rail command    ·    R  Trains    ·    L  Loot    ·    Drag to pan    ·    Scroll to zoom")):P->MapMessage,
         X,End.Y+56*U,Ink,.99*U);
     const FString Legend=TEXT("City / amber     Pin / blue     Rail / teal"); GetTextSize(Legend,TW,TH,GEngine->GetSmallFont(),.92*U);
     if(View.X>1050*U) Text(Legend,End.X-TW,End.Y+57*U,Sage,.92*U);

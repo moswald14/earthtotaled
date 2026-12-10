@@ -6,7 +6,8 @@ root=Path(unreal.Paths.project_dir()).resolve()
 editor=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 lib=unreal.MaterialEditingLibrary
-for name in ('SM_FieldLoadGlove','SM_FieldMagazine','SM_FieldShell','SM_FieldSpeedloader'):
+props=('SM_FieldLoadGlove','SM_FieldMagazine','SM_FieldShell','SM_FieldSpeedloader')
+for name in (() if globals().get('pose_only') else props):
     task=unreal.AssetImportTask();task.filename=str(root/'ArtSource'/(name+'.obj'));task.destination_path='/Game/EARTHtotaled/Art'
     task.destination_name=name;task.automated=True;task.replace_existing=True;task.save=True
     task.factory=unreal.FbxFactory();options=unreal.FbxImportUI();options.automated_import_should_detect_type=False
@@ -19,7 +20,7 @@ for name in ('SM_FieldLoadGlove','SM_FieldMagazine','SM_FieldShell','SM_FieldSpe
     if not task.imported_object_paths:raise RuntimeError(name)
 code=(root/'Tools/combat-pose.hlsl').read_text()
 materials='/Game/EARTHtotaled/Materials/'
-for kind in 'AlloyHull Bark Canvas Carapace CircuitLight DarkMetal Glass Gold Hide Pallor Plaster ResinLight RotCloth Rubber Rust Steel'.split():
+for kind in globals().get('motion_kinds','AlloyHull Bark Canvas Carapace CircuitLight DarkMetal Glass Gold Hide Pallor Plaster ResinLight RotCloth Rubber Rust Steel'.split()):
     name=materials+'Motion/M_'+kind
     mat=editor.load_asset(name) if editor.does_asset_exist(name) else editor.duplicate_asset(materials+'M_'+kind,name)
     prop=unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET
@@ -40,6 +41,12 @@ for kind in 'AlloyHull Bark Canvas Carapace CircuitLight DarkMetal Glass Gold Hi
         for key,expr in sources:
             if not lib.connect_material_expressions(expr,'',shader,key):raise RuntimeError(key)
         if not lib.connect_material_property(shader,'',prop):raise RuntimeError(name)
+    # The default RGB output omits the fourth value, which controls the walker's fall.
+    frame=next((node for node in lib.get_inputs_for_material_expression(mat,shader)
+                if isinstance(node,unreal.MaterialExpressionVectorParameter)
+                and str(node.get_editor_property('parameter_name'))=='ETFrame'),None)
+    if not frame or not lib.connect_material_expressions(frame,'RGBA',shader,'Frame'):
+        raise RuntimeError('Cannot connect the four pose values in '+name)
     shader.set_editor_property('code',code);mat.set_editor_property('max_world_position_offset_displacement',65)
     lib.recompile_material(mat)
     if not editor.save_loaded_asset(mat):raise RuntimeError(name)

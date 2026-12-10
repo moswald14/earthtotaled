@@ -1,6 +1,9 @@
 #include "ETGame.h"
+#include "ETCommandUI.h"
+#include "ETPlayerController.h"
 #include "ETRing.h"
 #include "ETRailDistricts.h"
+#include "ETCityscape.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -25,9 +28,20 @@ namespace
         virtual bool SupportsKeyboardFocus() const override {return true;}
         virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E) override {
             if(!Player.IsValid()) return FReply::Unhandled();
+            if(E.GetKey().IsGamepadKey()){
+                if(!E.IsRepeat())if(auto* PC=Cast<AETPlayerController>(Player->GetController()))PC->RouteMapGamepadKey(E.GetKey(),true);
+                return FReply::Handled();
+            }
             if(!E.IsRepeat()||(E.GetKey()==EKeys::Up||E.GetKey()==EKeys::Down||E.GetKey()==EKeys::Left||E.GetKey()==EKeys::Right))
                 Player->MapCommand(E.GetKey(),Viewport());
             return FReply::Handled();
+        }
+        virtual FReply OnKeyUp(const FGeometry&,const FKeyEvent& E) override {
+            if(Player.IsValid()&&E.GetKey().IsGamepadKey()){
+                if(auto* PC=Cast<AETPlayerController>(Player->GetController()))PC->RouteMapGamepadKey(E.GetKey(),false);
+                return FReply::Handled();
+            }
+            return FReply::Unhandled();
         }
         virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override {
             if(!Player.IsValid()) return FReply::Unhandled();
@@ -98,7 +112,8 @@ void AETCharacter::ToggleMap()
     auto Widget=SNew(SETMapInput).Player(this);
     MapInput=Widget; View->AddViewportWidgetContent(Widget,510);
     if(auto* PC=Cast<APlayerController>(Controller)) {
-        FInputModeUIOnly Input; Input.SetWidgetToFocus(Widget); Input.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        FInputModeGameAndUI Input; Input.SetWidgetToFocus(Widget); Input.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        Input.SetHideCursorDuringCapture(false);
         PC->SetInputMode(Input);
     }
 }
@@ -151,6 +166,8 @@ void AETCharacter::UseMapPoint(FVector2D Pixel,const ETNav::FChart& Chart,bool P
             if(Chart.Span<=60000) Consider(ETRing::LiftPoint(Line,I));
         }
     if(Chart.Span<=60000) for(int City=0;City<ETRing::Stops*2;++City) for(int I:{0,1}) Consider(ETRailDistrict::Lot(City,I));
+    if(Chart.Span<=85000&&ETCityscape::Plan(SelectedCity,S->Seed).Venue!=ETCityscape::EVenue::None)
+        Consider(ETCityscape::Address(SelectedCity,S->RailSeed()));
     if(Found!=INDEX_NONE) S->TrackedPin=Found;
     else if(AtRefuge&&SelectedCity==ETNav::District(FVector2D(GetActorLocation()))) S->TrackedPin=INDEX_NONE;
     else if(!Place&&!AtRefuge&&!Landmark.IsSet()) return;
@@ -164,6 +181,7 @@ void AETCharacter::MapCommand(FKey Key,FVector2D Viewport)
     const auto Chart=ETNav::Atlas(Viewport,MapCenter,MapSpan);
     const FVector2D Here(GetActorLocation()); auto* S=World->State;
     if(Key==EKeys::F3){HearContext();return;}
+    if(Key==EKeys::H){ETCommandUI::Open(*this);return;}
     if(Key==EKeys::M||Key==EKeys::Escape) {ClosePanel(); return;}
     if(Key==EKeys::Home) MapCenter=Here;
     else if(Key==EKeys::R) {

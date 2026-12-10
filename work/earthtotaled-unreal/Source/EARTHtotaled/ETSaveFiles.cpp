@@ -35,6 +35,12 @@ namespace
     bool Location(FVector V) {return !V.ContainsNaN()&&V.GetAbsMax()<2.e9;}
     bool Sensible(const UETSave& S,int32 Guns)
     {
+        if(!ETConquest::Valid(S))return false;
+        if(S.FavoriteKit.Num()>32)return false;
+        for(const FString& Item:S.FavoriteKit)if(Item.Len()>72||(!Item.StartsWith(TEXT("equip:"))&&!Item.StartsWith(TEXT("use:"))))return false;
+        if(S.ArchiveName.Len()>36) return false;
+        for(TCHAR C:S.ArchiveName) if(C<TEXT(' ')||C==127) return false;
+        if(S.HasArchiveLocation&&!ETTitle::Valid({S.ArchiveLatitude,S.ArchiveLongitude})) return false;
         if(S.FieldPractice<0||S.FieldPractice>5)return false;
         if(S.LookSensitivity<25||S.LookSensitivity>200||S.SightSensitivity<25||S.SightSensitivity>150)return false;
         if(S.Furrows.Num()>4096||S.Run.Type<0||S.Run.Type>3||S.Run.Serial<0||S.Run.Serial>=MAX_int32||S.Run.Remaining.Num()>3||
@@ -49,7 +55,7 @@ namespace
             if(!FMath::IsFinite(Clock)||Clock<0||Clock>1000) return false;
         if(S.RailService<0||S.RailService>3||!Location(S.RingOffset)) return false;
         if(S.FrontLosses.Num()>4096||!Number(S.Shield,0,S.MaxShield())||!Number(S.ShieldDelay,0,10)||!FMath::IsFinite(S.ClockOffset)) return false;
-        for(const auto& It:S.Towns) {const auto& T=It.Value;if(T.Wave<0||T.Wave>1000000||T.Dead<0||T.Dead>2047||T.Treasury<0||T.Defenses<0||T.Defenses>2||!Number(T.Upkeep,0,1.1e10)) return false;}
+        for(const auto& It:S.Towns) {const auto& T=It.Value;if(T.Wave<0||T.Wave>1000000||T.Dead<0||T.Dead>=(1<<ETConquest::MaxDefenders)||T.Treasury<0||T.Defenses<0||T.Defenses>2||!Number(T.Upkeep,0,1.1e10)) return false;}
         for(const auto& It:S.TowerRefills) if(!Number(It.Value,0,1.1e10)) return false;
         for(const auto& Loss:S.FrontLosses) if(!Loss.Key.StartsWith(TEXT("front/"))||!Number(Loss.Value,0,1.1e10f)) return false;
         if(S.MapPins.Num()>ETNav::MaxPins||(S.TrackedPin!=INDEX_NONE&&!S.MapPins.IsValidIndex(S.TrackedPin))) return false;
@@ -82,7 +88,7 @@ namespace
         }
         static const TSet<FString> Kinds={TEXT("robot"),TEXT("drone"),TEXT("runner"),TEXT("spitter"),TEXT("skimmer"),TEXT("bulwark"),TEXT("hive")};
         for(auto& It:S.Threats) if(!Kinds.Contains(It.Value.Kind)||!Number(It.Value.Health,.0001f,100000)||
-            !Number(It.Value.AttackCooldown,-1,180)||!Location(It.Value.Position)) return false;
+            !Number(It.Value.AttackCooldown,-1,180)||!Number(It.Value.HeadRelease,-1,1.051f)||!Location(It.Value.Position)) return false;
         for(const auto* Cuts:{&S.BoreCuts,&S.SquareCuts}) for(auto C:*Cuts)
             if(FMath::Abs(int64(C.X))>75000000||FMath::Abs(int64(C.Y))>75000000||FMath::Abs(int64(C.Z))>75000000) return false;
         for(auto C:S.FallenRock) if(FMath::Abs(int64(C.X))>20000000||FMath::Abs(int64(C.Y))>20000000||C.Z>=0||C.Z < -20000000) return false;

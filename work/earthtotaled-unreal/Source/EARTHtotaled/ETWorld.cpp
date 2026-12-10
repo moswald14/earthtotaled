@@ -1,9 +1,14 @@
 #include "ETWake.h"
 #include "ETGame.h"
+#include "ETCampaignField.h"
+#include "ETCommandUI.h"
+#include "Misc/App.h"
+#include "ETPlayerController.h"
 #include "ETAgentMovement.h"
 #include "ETLandfall.h"
 #include "ETRingLine.h"
 #include "ETRailDistricts.h"
+#include "ETCityscape.h"
 #include "ETSaveDisk.h"
 #include "ETGeology.h"
 #include "ETTerrainMath.h"
@@ -88,7 +93,12 @@ void AETWorld::LoadDesign()
         State->SeedNewWorld(Review||FrontierQA||BorerRecoveryQA); State->BuildStock=0;
         if(!Review&&!FrontierQA&&!BorerRecoveryQA) State->ArrivalStage=0;
     }
-    State->MigrateRanks(); DrySeasonMigration();
+    // A previous hull released two scouts. Keep a surviving head, including a lone second scout.
+    for(auto It=State->Threats.CreateIterator();It;++It){
+        if(It.Value().Kind==TEXT("drone")&&It.Key().EndsWith(TEXT("/shard1"))&&
+           State->Threats.Contains(It.Key().LeftChop(1)+TEXT("0")))It.RemoveCurrent();
+    }
+    State->MigrateRanks();ETConquest::Migrate(*State);DrySeasonMigration();
     if(!State->HasRingDisplay) {
         if(State->RenderScale==100) State->RenderScale=125;
         State->HasRingDisplay=true;
@@ -190,14 +200,19 @@ FVector AETWorld::CityCenter(double X,double Y) const
     const FIntPoint Cell=ETNav::District(FVector2D(X,Y));
     return FVector(Cell.X*Spacing,Cell.Y*Spacing,Cell==FIntPoint::ZeroValue?0:RawHeight(Cell.X*Spacing,Cell.Y*Spacing,uint32(State->Seed)));
 }
-bool AETWorld::InCity(FVector P) const {return FVector::Dist2D(P,CityCenter(P.X,P.Y))<27000;}
+bool AETWorld::InCity(FVector P) const
+{
+    const FVector2D XY(P);
+    const auto Center=FVector2D(ETNav::District(XY))*ETNav::DistrictSpacing;
+    return FVector2D::DistSquared(XY,Center)<FMath::Square(27000.)||ETCityscape::OnCivicGround(XY,State->Seed,State->RailSeed(),180.);
+}
 FString AETWorld::PlaceName(FVector P) const
 {
     auto C=CityCenter(P.X,P.Y); double D=FVector::Dist2D(P,C);
     if(D<27000) {
         const auto Cell=ETNav::District(FVector2D(C));
-        const int RailCity=ETRing::CityIn(Cell);
-        return RailCity>0?FString(ETRing::CityName(RailCity)).ToUpper()+TEXT("  /  ")+TownStatus(Cell):TownStatus(Cell);
+        const int Site=ETConquest::Site(Cell);
+        return Site>0?FString(ETConquest::Name(Site)).ToUpper()+TEXT("  /  ")+TownStatus(Cell):TownStatus(Cell);
     }
     if(const auto* R=Regions.FindRef({FMath::FloorToInt32(P.X/RegionSize),FMath::FloorToInt32(P.Y/RegionSize)}))
         for(const auto& S:R->HighwaySites) if(S.InGrounds(FVector2D(P),1700.))
@@ -294,9 +309,11 @@ void AETWorld::DressMesh(UStaticMeshComponent* Component,const FString& BaseMate
     const auto& Slots=Component->GetStaticMesh()->GetStaticMaterials();
     for(int32 I=0;I<Slots.Num();++I) {
         FString Slot=Slots[I].MaterialSlotName.ToString(); FString Name=BaseMaterial;
-        for(const TCHAR* Known:{TEXT("Steel"),TEXT("DarkMetal"),TEXT("Rubber"),TEXT("Wood"),TEXT("Bark"),TEXT("Glass"),TEXT("Greenline"),TEXT("Skin"),TEXT("Signal"),TEXT("Gold"),TEXT("Leaf"),TEXT("Pine"),TEXT("Moss"),TEXT("BirchBark"),TEXT("Brick"),TEXT("Plaster"),TEXT("Concrete"),TEXT("Rust"),TEXT("Canvas"),TEXT("CircuitLight"),TEXT("ResinLight"),TEXT("AlloyHull"),TEXT("Carapace"),TEXT("Pallor"),TEXT("RotCloth"),TEXT("GreenBlade"),TEXT("DryBlade"),TEXT("Hide"),TEXT("KitTeal"),TEXT("Bandage"),TEXT("Stitch"),TEXT("Ground")})
+        for(const TCHAR* Known:{TEXT("Steel"),TEXT("DarkMetal"),TEXT("Rubber"),TEXT("Wood"),TEXT("Bark"),TEXT("Glass"),TEXT("Greenline"),TEXT("Skin"),TEXT("Signal"),TEXT("Gold"),TEXT("Leaf"),TEXT("Pine"),TEXT("Moss"),TEXT("BirchBark"),TEXT("Brick"),TEXT("Plaster"),TEXT("Concrete"),TEXT("Rust"),TEXT("Canvas"),TEXT("CircuitLight"),TEXT("ResinLight"),TEXT("AlloyHull"),TEXT("Carapace"),TEXT("Pallor"),TEXT("RotCloth"),TEXT("GreenBlade"),TEXT("DryBlade"),TEXT("Hide"),TEXT("KitTeal"),TEXT("Bandage"),TEXT("Stitch"),TEXT("Ground"),TEXT("WatchTwill"),TEXT("IndigoWool"),TEXT("YardDuck"),TEXT("BootLeather"),TEXT("FieldSkin")})
             if(Slot==Known||Slot.EndsWith(FString(TEXT("_"))+Known)) {Name=Known; break;}
         if(Slot==TEXT("BearFur")||Slot.EndsWith(TEXT("_BearFur")))Name=TEXT("BearFur");
+        if(Slot==TEXT("FieldDisplay")||Slot.EndsWith(TEXT("_FieldDisplay")))Name=TEXT("FieldDisplay");
+        if(Slot==TEXT("CivicStone")||Slot.EndsWith(TEXT("_CivicStone")))Name=TEXT("CivicStone");
         if(Slot==TEXT("AmberCap")||Slot.EndsWith(TEXT("_AmberCap")))Name=TEXT("AmberCap");
         Component->SetMaterial(I,Material(Name));
     }
@@ -395,9 +412,26 @@ void AETWorld::Tick(float Delta)
     if(!JourneyEnding.IsEmpty()) TickJourneyVerification(Delta);
     if(HighwayTour) TickHighwayTour(P);
     if(!PhotoScene.IsEmpty()) TickReclamationPhoto(P);
+    if(P->Panel==TEXT("death"))return;
     TickAtmosphere(Delta);
-    // Only the score/mix updates while menus pause survival, weather and streaming.
-    if(UGameplayStatics::IsGamePaused(this)) return;
+    if(P->Panel==TEXT("rail-watch")){
+        ETCommandUI::UpdateWatch(*P,Delta);
+        if(P->Panel==TEXT("rail-watch")){
+            TickTowns(P,Delta);ETCampaignField::Tick(*this,*P,Delta);
+            SaveTime+=Delta;if(SaveTime>20){Save();SaveTime=0;}
+        }
+        return;
+    }
+    if(UGameplayStatics::IsGamePaused(this)) {
+        // At a human city Mara can work the dispatch desk. Survival and street combat stay paused.
+        if((P->Panel==TEXT("rail-command")||P->Panel==TEXT("rail-works"))&&ETCampaignField::LiveDesk(*P)){
+            const float DeskDelta=FMath::Clamp(float(FApp::GetDeltaTime()),0.f,.5f);
+            ETCampaignField::Tick(*this,*P,DeskDelta);
+            SaveTime+=DeskDelta;
+            if(SaveTime>20){Save();SaveTime=0;}
+        }
+        return;
+    }
     TickWake(*P,Delta);
     if(AtRecoveryShelter) {
         AtRecoveryShelter=false;
@@ -424,6 +458,7 @@ void AETWorld::Tick(float Delta)
     LightTime-=Delta; if(LightTime<=0) {LightTime=.25f; UpdateDaylight();}
     auto Pos=P->GetActorLocation(); UpdateNightWatch(Pos); StreamAround(Pos);
     TickFields(Delta,*P); TickTowns(P,Delta); TickPatrols(P,Delta); TickWarFronts(P,Delta); TickOutposts(P,Delta);
+    ETCampaignField::Tick(*this,*P,Delta);
     VisibilityTime-=Delta; if(VisibilityTime<=0) {VisibilityTime=.5f; UpdateVisibility(Pos);}
     if(Ambience.Num()==3) {
         const float CityMix=InCity(Pos)?1.f:0.f, Night=IsNight()?1.f:0.f;
@@ -436,7 +471,7 @@ void AETWorld::Tick(float Delta)
 bool AETWorld::Save()
 {
     auto P=Cast<AETCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
-    if(!State||!P||P->Panel==TEXT("travel")||State->Health<=0||(Review&&JourneyEnding.IsEmpty())) return false;
+    if(!State||!P||P->IsTitleContext()||P->Panel==TEXT("travel")||State->Health<=0||(Review&&JourneyEnding.IsEmpty())) return false;
     State->Position=P->Climbing?P->ClimbStart:P->GetActorLocation(); State->View=P->GetControlRotation();
     if(auto* Line=AETRingLine::PassengerLine(*P)) Line->Capture(*P);
     else State->OnRing=false;
@@ -609,19 +644,20 @@ bool AETRegion::AdvanceGenerate()
     FVector City=W->CityCenter(Origin.X+16000,Origin.Y+16000);
     if(City.Size2D()>1 && FVector::Dist2D(Origin+FVector(16000,16000,0),City)<52000) {
         auto Belongs=[&](FVector P) {return FMath::FloorToInt(P.X/AETWorld::RegionSize)==C.X && FMath::FloorToInt(P.Y/AETWorld::RegionSize)==C.Y;};
+        const auto Cell=ETNav::District(FVector2D(City));
+        const auto Plan=ETCityscape::Plan(Cell,W->State->Seed);
+        const int RailCity=ETRing::CityIn(Cell);
         for(int32 Y=-3;Y<=3;++Y) for(int32 X=-3;X<=3;++X) {
             FVector P=City+FVector(X*6400,Y*6400,0); if(!Belongs(P)) continue;
             const FString Prefix=FString::Printf(TEXT("city%d,%d-block%d,%d"),int32(City.X/160000),int32(City.Y/160000),X,Y);
-            const int RailCity=ETRing::CityIn(ETNav::District(FVector2D(City)));
             const bool Landmark=(X==-1&&Y==0)||(X==1&&Y==0)||(X==0&&Y==-1)||(X==0&&Y==1)||(X==2&&Y==2)||(RailCity!=INDEX_NONE&&X==0&&Y==-2);
             for(int32 Side=-1;Side<=1&&!Landmark;Side+=2) {
                 FVector B=P+FVector(Side*1600,0,0);
                 bool Tall=(X+Y+Side)%3==0;
                 if(RailCity==4||RailCity==9||RailCity==11||RailCity==14) Tall|=(X%2==0&&Y!=0);
-                Residents.Add(W->Static(Tall?TEXT("SM_Tenement"):TEXT("SM_House"),TEXT("Concrete"),B));
-                Residents.Add(W->Static(TEXT("SM_Interior"),TEXT("Wood"),B));
-                if(!Tall) Residents.Add(W->Static(TEXT("SM_Roof"),TEXT("Rust"),B));
-                for(int32 J=0;J<3;++J) if(auto Loot=W->Item(Prefix+FString::Printf(TEXT("-%d-%d"),Side,J),TEXT("loot"),TEXT("Search city apartment"),B+FVector(-300+J*220,200,70),J)) Residents.Add(Loot);
+                const uint32 Roll=W->SeedFor({Cell.X*32+X*2+int(Side>0),Cell.Y*16+Y},3247);
+                Tall=ETCityscape::BuildLot(*this,Plan,{X,Y},Side,B,Tall,Roll);
+                for(int32 J=0;J<3;++J) if(auto Loot=W->Item(Prefix+FString::Printf(TEXT("-%d-%d"),Side,J),TEXT("loot"),TEXT("Search city supplies"),B+FVector(-300+J*220,200,70),J)) Residents.Add(Loot);
                 if(Tall) {
                     if(auto Loot=W->Item(Prefix+FString::Printf(TEXT("-%d-upper"),Side),TEXT("loot"),TEXT("Upstairs emergency stores"),B+FVector(-330,260,450),0)) Residents.Add(Loot);
                     if(auto Loot=W->Item(Prefix+FString::Printf(TEXT("-%d-top"),Side),TEXT("loot"),TEXT("Top floor armory"),B+FVector(-330,260,830),2)) Residents.Add(Loot);
@@ -665,7 +701,7 @@ bool AETRegion::AdvanceGenerate()
     {
         FVector P=Origin+FVector(R.FRandRange(1500,30000),R.FRandRange(1500,30000),0); if(P.Size2D()<20000||ETWake::Reserved(W->State->Wake,FVector2D(P))) continue; P.Z=W->Height(P.X,P.Y)+8;
         auto Trap=W->Item(FString::Printf(TEXT("r%d,%d-trap%d"),C.X,C.Y,I),TEXT("trap"),TEXT("Disarm rusted trap"),P); if(Trap) Residents.Add(Trap);
-    }    } else if(Stage==5) {AddDetails(); W->DrawDryBed(*this); BuildHighwaySites(); AddTownLandmarks(); AddRailQuarter();}
+    }    } else if(Stage==5) {AddDetails(); W->DrawDryBed(*this); BuildHighwaySites(); AddTownLandmarks(); AddRailQuarter();ETCityscape::BuildVenue(*this);ETCampaignField::AddApex(*this);}
     ++Stage;
     if(Stage>=6) {
         for(auto A:Residents) if(IsValid(A)) A->SetOwner(this);
@@ -744,7 +780,7 @@ bool ETSpawn::FindClear(AETWorld& World,FVector Checkpoint,FVector& Result)
         return Try(Top.ImpactPoint+FVector(0,0,Half+8.));
     return false;
 }
-AETGameMode::AETGameMode() {DefaultPawnClass=AETCharacter::StaticClass(); HUDClass=AETHUD::StaticClass();}
+AETGameMode::AETGameMode() {DefaultPawnClass=AETCharacter::StaticClass(); HUDClass=AETHUD::StaticClass();PlayerControllerClass=AETPlayerController::StaticClass();}
 void AETGameMode::InitGame(const FString& MapName,const FString& Options,FString& Error)
 {
     Super::InitGame(MapName,Options,Error); World=GetWorld()->SpawnActor<AETWorld>(); World->LoadDesign();

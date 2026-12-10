@@ -25,6 +25,10 @@
 # Local work logs are not part of the source release.
 /work/earthtotaled-unreal/MIGRATION-STATUS.md
 
+# The owner's purchased title recording is imported locally, never published as source.
+/work/earthtotaled-unreal/ArtSource/Private/
+/work/earthtotaled-unreal/Content/EARTHtotaled/Title/S_TitleOpening.uasset
+
 # Generated files, private settings, credentials, and player data.
 **/node_modules/
 **/__pycache__/

@@ -1,0 +1,18 @@
+newmtl Brick
+Kd 0.5 0.5 0.5
+newmtl Concrete
+Kd 0.5 0.5 0.5
+newmtl DarkMetal
+Kd 0.5 0.5 0.5
+newmtl GreenBlade
+Kd 0.5 0.5 0.5
+newmtl KitTeal
+Kd 0.5 0.5 0.5
+newmtl Moss
+Kd 0.5 0.5 0.5
+newmtl Plaster
+Kd 0.5 0.5 0.5
+newmtl Steel
+Kd 0.5 0.5 0.5
+newmtl YardDuck
+Kd 0.5 0.5 0.5

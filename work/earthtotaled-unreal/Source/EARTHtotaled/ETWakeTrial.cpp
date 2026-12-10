@@ -1,6 +1,7 @@
 #include "UnrealClient.h"
 #include "HAL/FileManager.h"
 #include "ETDayCycle.h"
+#include "ETRailCampaignTrial.h"
 #include "Camera/CameraComponent.h"
 #include "ETSaveDisk.h"
 #include "ETWake.h"
@@ -20,10 +21,14 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
+#include "ETCityscape.h"
+
 // Runs only with a named test route and a separate Unreal user directory.
 void ETWake::Trial(AETWorld& W,AETCharacter& P) {
     static bool Ran=false;if(Ran||W.WakeLayout==INDEX_NONE||!P.Controller)return;
     FString Route;FParse::Value(FCommandLine::Get(),TEXT("ETWakeTest="),Route);
+    if(Route.StartsWith(TEXT("cityscape-"))){ETCityscape::Trial(W,P,Route);return;}
+    if(Route.StartsWith(TEXT("rail-"))){ETRailCampaignTrial::Run(W,P,Route);return;}
     if(Route.StartsWith(TEXT("outing-"))){OutingTrial(W,P,Route);return;}
     if(Route==TEXT("nature-newgames")){ETNature::CheckNewGames(W,P);return;}
     if(Route=="dry-habitat"){W.RunFieldChecks(P,false);return;}
@@ -135,6 +140,12 @@ void ETWake::Trial(AETWorld& W,AETCharacter& P) {
             if(!Saved||++Scene==3){Ran=true;FPlatformMisc::RequestExitWithStatus(true,Saved?0:2);return;}Since=0;
         }
         return;
+    }
+    // Enter the actual campaign before testing checkpoints. The archive preview deliberately rejects saves.
+    const bool Campaign=Route.StartsWith(TEXT("bug"))||Route.StartsWith(TEXT("frame"))||Route.StartsWith(TEXT("crossed"));
+    if(Campaign&&P.IsTitleContext()){
+        const int Slot=Route.EndsWith(TEXT("airresume"))?8:Route.EndsWith(TEXT("formresume"))?9:1;
+        P.TravelSlot(Slot,true);return;
     }
     if(Route.EndsWith(TEXT("resume"))){
         const int Expected=Route.EndsWith(TEXT("airresume"))?8:Route.EndsWith(TEXT("formresume"))?9:1;

@@ -10,6 +10,8 @@
 #include "ETDayCycle.h"
 #include "ETWakeState.h"
 #include "ETFieldState.h"
+#include "ETConquest.h"
+#include "ETTitleState.h"
 #include "ETGame.generated.h"
 
 class UCameraComponent;
@@ -21,6 +23,7 @@ class AETWorld;
 class AETRingLine;
 class AETWakeVehicle;
 class AETCharacter;
+class AETCitySoldier;
 class ADirectionalLight;
 class ASkyLight;
 class AExponentialHeightFog;
@@ -33,6 +36,7 @@ class UMaterialInstanceDynamic;
 class USkyAtmosphereComponent;
 class UETGeology;
 class UPointLightComponent;
+class UTexture2D;
 
 struct FETSupply
 {
@@ -113,6 +117,7 @@ struct FETThreat
     UPROPERTY() float Health=0;
     // Older patrol records did not keep the time until their next attack.
     UPROPERTY() float AttackCooldown=-1;
+    UPROPERTY() float HeadRelease=-1;
 };
 
 USTRUCT()
@@ -133,7 +138,13 @@ class EARTHTOTALED_API UETSave : public USaveGame
 public:
     UPROPERTY() int32 Schema=1;
     UPROPERTY() FETWakeSave Wake;
+    UPROPERTY() FETConquestState Conquest;
     UPROPERTY() int32 Seed=84371;
+    // Optional archive metadata. Older saves keep their original seed, world and checkpoint.
+    UPROPERTY() FString ArchiveName;
+    UPROPERTY() bool HasArchiveLocation=false;
+    UPROPERTY() float ArchiveLatitude=0;
+    UPROPERTY() float ArchiveLongitude=0;
     // Absent in older slots. Their harvest IDs, mine coordinates and rail geometry use the original layout.
     UPROPERTY() bool NaturalWorld=false;
     void SeedNewWorld(bool RepeatableTest=false,int32 PreviousSeed=0);
@@ -187,6 +198,7 @@ public:
     UPROPERTY() TArray<int32> Ammo;
     UPROPERTY() TArray<int32> Reserve;
     UPROPERTY() TArray<int32> Unlocked={0};
+    UPROPERTY() TArray<FString> FavoriteKit;
     UPROPERTY() TSet<FString> Consumed;
     UPROPERTY() TSet<FString> Items;
     UPROPERTY() TMap<FString,int32> Quests;
@@ -316,6 +328,7 @@ public:
     float Health=100, AttackTime=0, Phase=0;
     FVector Home=FVector::ZeroVector;
     bool Managed=false, FrontUnit=false;
+    int32 RoadParty=INDEX_NONE;
     int32 TownIndex=INDEX_NONE;
     int32 WakeHerd=INDEX_NONE, HerdMember=0;
     bool TickWakeDeer(float Delta,AETCharacter& Player);
@@ -324,6 +337,10 @@ public:
     bool BearSwipe(AETCharacter& Player,float Delta,bool Clear);
     float BearWindup=0,BearStride=0;
     float DroneWindup=0;
+    float HeadRelease=-1;
+    UPROPERTY() TArray<UStaticMeshComponent*> HeadFans;
+    void FitHeadFans();
+    bool LiftHead(float Delta);
     int32 MotionRig=0;
     float GaitPhase=0,GaitStrength=0,AttackPose=0,GroundWindup=0;
     void FitMotion();
@@ -513,6 +530,10 @@ public:
     FString PhotoScene; int PhotoStage=0; double PhotoTime=0;
     void RunReclamationChecks(AETCharacter* Player,TFunctionRef<void(bool,const FString&)> Check);
     void TickTowns(AETCharacter* Player,float Delta);
+    void TickCityBattle(AETCharacter* Player,float Delta);
+    TArray<TWeakObjectPtr<AETCitySoldier>> WatchSoldiers;
+    TWeakObjectPtr<AETAgent> RoadPatrols[2];
+    float WatchTick=0;
     int32 TownPopulation(FIntPoint Cell,int32 Wave=0) const;
     int32 TownRemaining(FIntPoint Cell) const;
     void WalkerFell(AETAgent* Walker);
@@ -616,6 +637,8 @@ public:
     TArray<FETQuest> Quests;
     TArray<FString> Recordings, ChapterNames, Objectives;
     FString Notice;
+    TWeakObjectPtr<USceneComponent> ApexColors;
+    int32 LastRailReport=INDEX_NONE;
     float NoticeTime=0, StreamTime=0, SaveTime=0;
     float LightTime=0;
     float VisibilityTime=0;
@@ -659,6 +682,7 @@ public:
     FVector Velocity=FVector::ZeroVector;
     float Power=0;
     bool FrontBolt=false, BugBolt=false,DayHostile=false,WakeAllied=false;
+    TWeakObjectPtr<AETCitySoldier> WatchTarget;
     void Launch(AETAgent* Source,FVector Target,bool Acid);
     void Beam(AETWorld* World,FVector To);
     virtual void Tick(float Delta) override;
@@ -679,6 +703,7 @@ public:
     virtual void Landed(const FHitResult& Hit) override;
     virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* Instigator, AActor* Causer) override;
     UPROPERTY() UCameraComponent* Camera;
+    UPROPERTY(Transient) UMaterialInstanceDynamic* FieldDisplayInstance=nullptr;
     UPROPERTY() UStaticMeshComponent* Gun;
     UPROPERTY() UStaticMeshComponent* LoadHand;
     UPROPERTY() UStaticMeshComponent* LoadProp;
@@ -788,6 +813,12 @@ public:
     FVector2D MapCenter=FVector2D::ZeroVector;
     double MapSpan=60000.;
     FString MapMessage;
+    int32 CommandSite=0;
+    bool WorksFromTown=false;
+    bool ChoosingNewSlot=false;
+    UPROPERTY() class ACameraActor* RailCamera=nullptr;
+    FVector RailWatchFocus=FVector::ZeroVector;
+    uint8 RailReturnMove=0, RailReturnCustomMove=0;
     TSharedPtr<class SWidget> MapInput;
     FVector AssistedDirection(FVector Eye,FVector Direction,double Range) const;
     FString GuideOrigin;
@@ -809,6 +840,14 @@ public:
     int32 GunRank(int32 Index) const;
     static float NextGunRank(int32 Rank);
     void Title(); void ContinueSurvivor(); void StartFresh(bool Explore=false);
+    bool IsTitleScreen() const;
+    bool IsTitleContext() const { return InTitleContext||IsTitleScreen(); }
+    bool InTitleContext=false;
+    bool TitleAction(const FString& Id);
+    bool ArchiveDraftReady=false,ArchiveDraftExplore=false;
+    int32 ArchiveDraftSeed=0;
+    FString ArchiveDraftName;
+    FVector2D ArchiveDraftLocation=FVector2D::ZeroVector;
     bool PendingFreeStart=false,ShowTranscript=false;
     double StrideUntil=-1.;
     FString FieldFeedback;
@@ -859,6 +898,10 @@ public:
     void AddXP(int32 Amount);
     void SetMouseMode(bool Menu);
     void Die(const FString& Cause=TEXT("Injury"));
+    float DeathAge=-1;
+    FRotator DeathLook=FRotator::ZeroRotator;
+    FVector DeathEye=FVector::ZeroVector;
+    void TickDeath(float Delta);
     void ToggleLight();
     void ApplyGraphics();
 };
@@ -870,11 +913,26 @@ class EARTHTOTALED_API AETHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
+    virtual void NotifyHitBoxBeginCursorOver(FName BoxName) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    bool DrawTitleScreen(AETCharacter* Player);
+    bool HandleTitleAction(AETCharacter& Player,const FString& Id);
+    void RefreshTitleSlots(AETCharacter& Player);
+    void TitleRotate(float Yaw,float Pitch);
+    void TitleSelectAdjacent(int32 Direction);
+    void TitleSelectCenter();
+    bool TitlePointer(FVector2D Pixel,bool Place);
+    FETTitleState TitleUI;
+    UPROPERTY() UTexture2D* TitleWordmark=nullptr;
+    UPROPERTY() UMaterialInstanceDynamic* TitleGlobe=nullptr;
+    UPROPERTY() USoundBase* TitleSound=nullptr;
+    UPROPERTY() UAudioComponent* TitleMusic=nullptr;
     void Text(const FString& Value, float X, float Y, FLinearColor Color=FLinearColor::White, float Scale=1);
     void Wrapped(const FString& Value, float X, float Y, float Width, float Scale=1);
     void Button(const FString& Id, const FString& Label, float X, float Y, float Width=260);
     void Choice(FVector2D Position,FVector2D Size,FName Id,const FString& Label);
     void Browse(AETCharacter& Player,int Step);
+    TMap<FName,FVector2D> ChoiceCenters;
     TArray<TPair<FName,FString>> SpokenChoices;
     FName SpokenFocus; FString SpokenPanel, GuideSpeech;
     void DialogueSubtitle();

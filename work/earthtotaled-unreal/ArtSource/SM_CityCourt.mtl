@@ -1,0 +1,14 @@
+newmtl Asphalt
+Kd 0.5 0.5 0.5
+newmtl Concrete
+Kd 0.5 0.5 0.5
+newmtl DarkMetal
+Kd 0.5 0.5 0.5
+newmtl Ground
+Kd 0.5 0.5 0.5
+newmtl Plaster
+Kd 0.5 0.5 0.5
+newmtl Steel
+Kd 0.5 0.5 0.5
+newmtl Wood
+Kd 0.5 0.5 0.5

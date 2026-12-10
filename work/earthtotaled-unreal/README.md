@@ -4,6 +4,10 @@
 
 This is EARTHtotaled's native Unreal Engine 5.8 Windows game. The original browser source is preserved in the sibling `earthtotaled` folder. See the [release record](../../docs/RELEASES.md) for the build and playtest evidence, and the [full-release checklist](../../docs/RELEASE-CHECKLIST.md) for remaining verification.
 
+## Cities by rail / 1.25
+
+The field atlas marks major civic landmarks at local zoom. Visit Kiln Exchange for Cinder Bowl, Amber Works for the old nuclear station and the Apex for the Capitol. Each has a walk-in public space with a supply cache that stays searched when you return.
+
 ## Combat Signals / 1.18
 
 HP and shield bracket the reticle. A single named health bar follows your aim or the opponent you last exchanged damage with. The lower-left panel shows your level and progress to the next level. A blue edge shows incoming shield damage and a coral edge shows health damage. The lit edge points toward the source. A shield break and low health each have a text cue.

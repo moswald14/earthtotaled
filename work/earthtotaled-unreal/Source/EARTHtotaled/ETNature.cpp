@@ -1,4 +1,5 @@
 #include "ETNature.h"
+#include "ETCityscape.h"
 #include "ETGame.h"
 #include "ETGeology.h"
 #include "ETWake.h"
@@ -59,6 +60,7 @@ void AETRegion::PrepareClearings()
 }
 bool AETRegion::InFloraClearing(FVector2D XY,double Margin) const
 {
+    if(ETCityscape::OnCivicGround(XY,World->State->Seed,World->State->RailSeed(),Margin+150.))return true;
     for(const auto& C:FloraClearings) if(FVector2D::DistSquared(XY,FVector2D(C.Center))<FMath::Square(C.W+Margin))return true;
     return false;
 }

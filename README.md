@@ -4,6 +4,16 @@ In 1986, fraudCORP space traveler Mara Venn enters a time warp. She crash-lands 
 
 ## Play on Windows
 
+**Cities by rail (1.25.0).** One tall broadcast mast marks Signal Heights above curved offices and shop arcades. Look for dockside lofts at Cinder Quay and open produce yards in East Orchard. At Kiln Exchange you can walk through the gate onto the pitch at Cinder Bowl. Amber Works has twin cooling towers and a public works cache. At the Apex the Capitol dome rises behind the old government portico. Other stops have town halls or covered markets. Zoom in on **M** and click a civic marker to track it. Press **E** to search the supplies inside.
+
+**City crews and roadside calls (1.24.0).** Choose a green city in **Esc → Rail command → City specialization & stores**, or visit its settlement board. Every human city still trains one soldier per half hour of active play. Farm packs three rations, Water seals two bottles, and Candybar earns twelve wrappers every ten minutes. Attack trains a second soldier per half hour. Finished supplies wait in the city. You can change its crew at any time.
+
+A Bug spitter or a Supertech scout can stop a marching squad or a relief party at a highway exit. When Mara is nearby, a volunteer can radio the city, distance and bearing. The field atlas marks the fight in amber. Help in person or let the soldiers fight through.
+
+**Shelter Watch (1.23.0).** After Mara lands at Shelter 09, two volunteers walk the highway to Cinder Quay. You can follow them on foot, fight beside them, or watch their field camera from a human city. Open **Esc → Rail command** or **M → H**. Each city starts its own 30-minute recruiting shift when it is secured. Later towns have larger garrisons and armored walkers. Follow Kit’s trail as the watch takes the West Ring, the East Ring, both inner cities and the Apex. **F3** reads the field report.
+
+Free Cinder Quay and you have two recruiting towns. Each volunteer must walk from the town that trained them, so look at the arrival times before you send relief. Wounded defenders and fallen zombies stay accounted for if you leave a fight and come back. When a Supertech Warden falls, watch its three lenses. The head lifts free of the body and keeps fighting as a single drone.
+
 Run **EARTHtotaled-Setup.exe**, choose a version, and select **Install and play**. Setup installs missing Microsoft prerequisites. Pin **EARTHtotaled** from the Windows Start menu to keep the same shortcut across versions. [Download the Windows installer](https://github.com/moswald14/earthtotaled/releases/latest/download/EARTHtotaled-Setup.exe)
 
 Open **Game updates** from the title or pause menu to select a GitHub release. Confirm to save, install and relaunch, or keep playing. Setup preserves all ten slots and mods. Older versions use a separate copy of your progress. Return to the latest to resume your main survivor. You can also open **Manage EARTHtotaled versions** from Start. [All releases and portable ZIPs](https://github.com/moswald14/earthtotaled/releases)

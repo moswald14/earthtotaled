@@ -127,14 +127,20 @@
     ]
   },
   "SM_Contact": {
-    "triangles": 12188,
-    "vertices": 24920,
+    "triangles": 14712,
+    "vertices": 28800,
     "materials": [
-      "Base",
+      "BootLeather",
+      "Canvas",
       "DarkMetal",
+      "FieldSkin",
+      "Hide",
+      "IndigoWool",
+      "Plaster",
       "Rubber",
-      "Skin",
-      "Steel"
+      "Steel",
+      "WatchTwill",
+      "YardDuck"
     ]
   },
   "SM_Deer": {
@@ -899,6 +905,304 @@
     "materials": [
       "DryBlade",
       "GreenBlade"
+    ]
+  },
+  "SM_WatchRifleman": {
+    "triangles": 14920,
+    "vertices": 28948,
+    "materials": [
+      "BootLeather",
+      "Canvas",
+      "DarkMetal",
+      "FieldSkin",
+      "Hide",
+      "IndigoWool",
+      "Plaster",
+      "Rubber",
+      "Steel",
+      "WatchTwill",
+      "YardDuck"
+    ]
+  },
+  "SM_WatchScout": {
+    "triangles": 15772,
+    "vertices": 30816,
+    "materials": [
+      "BootLeather",
+      "Canvas",
+      "DarkMetal",
+      "FieldSkin",
+      "Hide",
+      "IndigoWool",
+      "Plaster",
+      "Rubber",
+      "Steel",
+      "WatchTwill",
+      "YardDuck"
+    ]
+  },
+  "SM_KitVenn": {
+    "triangles": 13556,
+    "vertices": 26480,
+    "materials": [
+      "BootLeather",
+      "Canvas",
+      "DarkMetal",
+      "FieldSkin",
+      "Hide",
+      "IndigoWool",
+      "Plaster",
+      "Rubber",
+      "Steel",
+      "YardDuck"
+    ]
+  },
+  "SM_SaltMechanic": {
+    "triangles": 9980,
+    "vertices": 19600,
+    "materials": [
+      "AlloyHull",
+      "BootLeather",
+      "CircuitLight",
+      "Gold",
+      "Rubber",
+      "Steel",
+      "YardDuck"
+    ]
+  },
+  "SM_ThrumGuide": {
+    "triangles": 8852,
+    "vertices": 17632,
+    "materials": [
+      "BootLeather",
+      "Carapace",
+      "DarkMetal",
+      "Gold",
+      "Hide",
+      "ResinLight",
+      "Rust",
+      "YardDuck"
+    ]
+  },
+  "SM_HollowWalker": {
+    "triangles": 12578,
+    "vertices": 23810,
+    "materials": [
+      "Bark",
+      "BootLeather",
+      "Canvas",
+      "DarkMetal",
+      "Hide",
+      "IndigoWool",
+      "Pallor",
+      "Plaster",
+      "RotCloth",
+      "Rubber",
+      "Steel"
+    ]
+  },
+  "SM_QuayWalker": {
+    "triangles": 13750,
+    "vertices": 26222,
+    "materials": [
+      "Bark",
+      "BootLeather",
+      "Canvas",
+      "DarkMetal",
+      "Hide",
+      "Pallor",
+      "Plaster",
+      "RotCloth",
+      "Rubber",
+      "Steel",
+      "YardDuck"
+    ]
+  },
+  "SM_CityBroadcastTower": {
+    "triangles": 3956,
+    "vertices": 7792,
+    "materials": [
+      "DarkMetal",
+      "Glass",
+      "Plaster",
+      "Signal",
+      "Steel"
+    ]
+  },
+  "SM_CityExchangeTower": {
+    "triangles": 2468,
+    "vertices": 4936,
+    "materials": [
+      "Brick",
+      "Concrete",
+      "Glass",
+      "Steel"
+    ]
+  },
+  "SM_CityMillTower": {
+    "triangles": 2300,
+    "vertices": 4528,
+    "materials": [
+      "DarkMetal",
+      "Glass",
+      "Rust",
+      "Steel"
+    ]
+  },
+  "SM_CityGrowersShed": {
+    "triangles": 200,
+    "vertices": 400,
+    "materials": [
+      "Canvas",
+      "Concrete",
+      "Wood",
+      "YardDuck"
+    ]
+  },
+  "SM_CityTimberShed": {
+    "triangles": 488,
+    "vertices": 832,
+    "materials": [
+      "Bark",
+      "Concrete",
+      "Rust",
+      "Wood"
+    ]
+  },
+  "SM_CityDockLoft": {
+    "triangles": 276,
+    "vertices": 552,
+    "materials": [
+      "Brick",
+      "Concrete",
+      "Glass",
+      "Steel"
+    ]
+  },
+  "SM_CityAtomWorks": {
+    "triangles": 10128,
+    "vertices": 17568,
+    "materials": [
+      "Brick",
+      "Concrete",
+      "DarkMetal",
+      "Glass",
+      "Plaster",
+      "Steel",
+      "YardDuck"
+    ]
+  },
+  "SM_CityBowl": {
+    "triangles": 5388,
+    "vertices": 10296,
+    "materials": [
+      "Brick",
+      "Concrete",
+      "DarkMetal",
+      "GreenBlade",
+      "KitTeal",
+      "Moss",
+      "Plaster",
+      "Steel",
+      "YardDuck"
+    ]
+  },
+  "SM_CityCapitol": {
+    "triangles": 14454,
+    "vertices": 24566,
+    "materials": [
+      "CivicStone",
+      "Concrete",
+      "DarkMetal",
+      "Glass",
+      "Gold",
+      "KitTeal",
+      "Steel"
+    ]
+  },
+  "SM_CityRecordsHall": {
+    "triangles": 2946,
+    "vertices": 5030,
+    "materials": [
+      "Brick",
+      "CivicStone",
+      "Concrete",
+      "DarkMetal",
+      "FieldDisplay",
+      "Glass",
+      "Plaster",
+      "Steel"
+    ]
+  },
+  "SM_CityMarketHall": {
+    "triangles": 3492,
+    "vertices": 5832,
+    "materials": [
+      "Concrete",
+      "KitTeal",
+      "Wood",
+      "YardDuck"
+    ]
+  },
+  "SM_CityArcade": {
+    "triangles": 1692,
+    "vertices": 3240,
+    "materials": [
+      "Brick",
+      "Concrete",
+      "DarkMetal",
+      "Glass",
+      "KitTeal",
+      "Plaster",
+      "Rust",
+      "Steel",
+      "Wood",
+      "YardDuck"
+    ]
+  },
+  "SM_CityRibbonTower": {
+    "triangles": 2592,
+    "vertices": 5184,
+    "materials": [
+      "Brick",
+      "Concrete",
+      "DarkMetal",
+      "Glass",
+      "Steel"
+    ]
+  },
+  "SM_CityRoundTower": {
+    "triangles": 4048,
+    "vertices": 8024,
+    "materials": [
+      "Concrete",
+      "DarkMetal",
+      "Glass",
+      "Steel"
+    ]
+  },
+  "SM_CityPodium": {
+    "triangles": 660,
+    "vertices": 1320,
+    "materials": [
+      "Brick",
+      "Concrete",
+      "DarkMetal",
+      "Glass",
+      "Steel"
+    ]
+  },
+  "SM_CityCourt": {
+    "triangles": 432,
+    "vertices": 864,
+    "materials": [
+      "Asphalt",
+      "Concrete",
+      "DarkMetal",
+      "Ground",
+      "Plaster",
+      "Steel",
+      "Wood"
     ]
   }
 }

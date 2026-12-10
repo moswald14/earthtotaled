@@ -49,6 +49,7 @@ void AETCharacter::StartArrival()
     FlightCamera=GetWorld()->SpawnActor<ACameraActor>(); FlightSeconds=0;FlightCue=-1;
     ArrivalTime=FPlatformTime::Seconds();
     if(!PC||!FlightCamera) {FinishArrival();return;}
+    FlightCamera->GetCameraComponent()->PostProcessSettings.WeightedBlendables=Camera->PostProcessSettings.WeightedBlendables;
     Gun->SetVisibility(false);PC->SetViewTarget(FlightCamera);
     UGameplayStatics::SetGamePaused(this,false);TickArrival();
 }

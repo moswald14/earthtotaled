@@ -1,6 +1,45 @@
 #include "ETGame.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+
+void AETAgent::FitHeadFans()
+{
+    auto* FanMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/EARTHtotaled/Art/SM_WardenFan.SM_WardenFan"));
+    for(int Side:{-1,1}){
+        auto* Fan=NewObject<UStaticMeshComponent>(this);
+        AddInstanceComponent(Fan);Fan->SetupAttachment(Pivot);Fan->SetStaticMesh(FanMesh);
+        Fan->SetCollisionEnabled(ECollisionEnabled::NoCollision);Fan->SetCanEverAffectNavigation(false);
+        World->DressMesh(Fan,TEXT("Steel"));Fan->SetRelativeLocation(FVector(3,Side*26,-4));
+        Fan->RegisterComponent();HeadFans.Add(Fan);
+    }
+}
+
+bool AETAgent::LiftHead(float Delta)
+{
+    if(HeadFans.Num()!=2)return false;
+    const bool Releasing=HeadRelease>=0;
+    constexpr float Duration=1.05f;
+    const float Prior=FMath::Clamp(HeadRelease/Duration,0.f,1.f);
+    const float Now=Releasing?FMath::Clamp((HeadRelease+Delta)/Duration,0.f,1.f):1.f;
+    const float Open=FMath::SmoothStep(.13f,.76f,Now);
+    for(int I=0;I<2;++I){
+        const int Side=I?1:-1;
+        auto* Fan=HeadFans[I];
+        Fan->SetRelativeLocation(FVector(3,Side*(10+17*Open),-4));
+        Fan->SetRelativeScale3D(FVector(.12f+.88f*Open));
+        Fan->SetRelativeRotation(FRotator(0,Side*FMath::Fmod(GetWorld()->GetTimeSeconds()*780.f,360.f),Side*(1-Open)*80));
+    }
+    if(!Releasing)return false;
+    auto Rise=[](float T){return 102.f*FMath::SmoothStep(.04f,1.f,T);};
+    const FVector From=GetActorLocation(),To=From+FVector(0,0,Rise(Now)-Rise(Prior));
+    FHitResult Obstacle;FCollisionQueryParams Query(SCENE_QUERY_STAT(ETHeadLift),false,this);
+    if(!From.Equals(To)&&!GetWorld()->SweepSingleByChannel(Obstacle,From,To,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(9.f),Query))
+        SetActorLocation(To);
+    HeadRelease=Now>=1?-1.f:Now*Duration;
+    return true;
+}
 
 void AETAgent::FitMotion()
 {

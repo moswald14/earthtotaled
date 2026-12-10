@@ -1,5 +1,6 @@
 #include "ETWake.h"
 #include "ETCombat.h"
+#include "ETCityBattle.h"
 #include "ETHighwayContactTrial.h"
 #include "ETGame.h"
 #include "ETGeology.h"
@@ -36,6 +37,7 @@ AETAgent* AETWorld::AddThreat(const FString& Id,const FString& Kind,FVector At)
     if(!IsValid(A)) return nullptr;
     if(auto* Record=State->Threats.Find(Id)) {
         A->Health=Record->Health;
+        A->HeadRelease=Record->HeadRelease;
         A->AttackTime=Record->AttackCooldown>=0?Record->AttackCooldown:1.6f;
     } else {FETThreat R; R.Kind=Kind; A->Snapshot(R); State->Threats.Add(Id,R);}
     LiveThreats.Add(Id,A);
@@ -43,19 +45,16 @@ AETAgent* AETWorld::AddThreat(const FString& Id,const FString& Kind,FVector At)
 }
 void AETWorld::SplitRobot(AETAgent* Parent)
 {
-    const FVector Center=Parent->GetActorLocation()+FVector(0,0,100);
-    FCollisionQueryParams Q(SCENE_QUERY_STAT(ETDetach),false,Parent);
-    for(int32 I=0;I<2;++I) {
-        FVector Offset=Parent->GetActorRightVector()*(I?86:-86)+FVector(0,0,34);
-        FHitResult Block;
-        const bool Tight=GetWorld()->SweepSingleByChannel(Block,Center,Center+Offset,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(22),Q);
-        const FVector At=Tight?FMath::Lerp(Center,Center+Offset,Block.Time*.8):Center+Offset;
-        const FString Id=Parent->Id+FString::Printf(TEXT("/shard%d"),I);
-        auto* Drone=Parent->FrontUnit?FrontFighter(Id,TEXT("drone"),At):AddThreat(Id,TEXT("drone"),At);
-        if(Drone) {Drone->AttackTime=.85f+I*.45f; Drone->Phase=I*PI;Drone->PlayerAggro=Parent->PlayerAggro;}
-    }
+    const FVector At=Parent->Parts[0]->GetComponentTransform().TransformPosition(FVector(0,0,167));
+    const FString Id=Parent->Id+TEXT("/shard0");
+    if(IsValid(FrontUnits.FindRef(Id))||IsValid(LiveThreats.FindRef(Id)))return;
+    auto* Drone=Parent->FrontUnit?FrontFighter(Id,TEXT("drone"),At):AddThreat(Id,TEXT("drone"),At);
+    if(!Drone)return;
+    Drone->SetActorRotation(Parent->GetActorRotation());
+    Drone->HeadRelease=0;Drone->AttackTime=1.25f;Drone->PlayerAggro=Parent->PlayerAggro;
+    Drone->LiftHead(0);
     Sound(TEXT("ShardChirp"),.52f);
-    if(!Parent->FrontUnit||Parent->PlayerAggro>0) Say(TEXT("Supertech hull breached / two shard drones detaching"));
+    if(!Parent->FrontUnit||Parent->PlayerAggro>0) Say(TEXT("Supertech head detaching"));
 }
 void AETWorld::TickPatrols(AETCharacter* P,float Delta)
 {
@@ -151,7 +150,7 @@ void AETEnemyBolt::Launch(AETAgent* Source,FVector Target,bool Acid)
 {
     SetOwner(Source); Field=Source->World;
     ETHighwayContactTrial::Shot(*this,*Source);
-    DayHostile=ETCombat::HostileInDaylight(*Source);WakeAllied=Source->WakeTruce();FrontBolt=Source->FrontUnit; BugBolt=Source->IsBrood();
+    DayHostile=Source->RoadParty!=INDEX_NONE||ETCombat::HostileInDaylight(*Source);WakeAllied=Source->WakeTruce();FrontBolt=Source->FrontUnit; BugBolt=Source->IsBrood();
     const FVector Aim=(Target-GetActorLocation()).GetSafeNormal();
     SetActorRotation(Aim.Rotation()); Velocity=Aim*(Acid?1250:2250); Power=Acid?11:(Source->Kind==TEXT("robot")?13:6);
     Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
@@ -173,7 +172,14 @@ void AETEnemyBolt::Tick(float D)
     const FVector From=GetActorLocation(),To=From+Velocity*D;
     FHitResult Hit; FCollisionQueryParams Q(SCENE_QUERY_STAT(ETEnemyBolt),false,this);
     Q.AddIgnoredActor(GetOwner());
-    if(!GetWorld()->SweepSingleByChannel(Hit,From,To,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(6),Q)) {SetActorLocation(To); return;}
+    const bool Blocked=GetWorld()->SweepSingleByChannel(Hit,From,To,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(6),Q);
+    if(auto* Soldier=WatchTarget.Get()){
+        const FVector Chest=Soldier->GetActorLocation()+FVector(0,0,95);
+        if(FMath::PointDistToSegmentSquared(Chest,From,Blocked?Hit.Location:To)<FMath::Square(37.)){
+            Soldier->Hit(Power,Velocity.GetSafeNormal());Destroy();return;
+        }
+    }
+    if(!Blocked){SetActorLocation(To);return;}
     if(auto* Enemy=Cast<AETAgent>(Hit.GetActor());Enemy&&((BugBolt&&Enemy->IsMachine())||(!BugBolt&&Enemy->IsBrood())))
         Enemy->TakeDamage(Power,FDamageEvent(),nullptr,this);
     if(auto* P=Cast<AETCharacter>(Hit.GetActor());P&&!WakeAllied&&(Field->IsNight()||DayHostile)&&!Field->AtRefuge&&P->EnemyReacquireTime<=0) P->TakeDamage(Power,FDamageEvent(),nullptr,this);

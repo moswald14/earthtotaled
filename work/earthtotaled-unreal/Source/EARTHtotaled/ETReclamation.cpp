@@ -1,5 +1,9 @@
 #include "ETGame.h"
 #include "ETAgentMovement.h"
+#include "ETConquest.h"
+#include "ETCityBattle.h"
+#include "ETCityWorks.h"
+#include "ETCommandUI.h"
 #include "ETTerrainMath.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -16,8 +20,11 @@ int AETWorld::TownPopulation(FIntPoint Cell,int Wave) const
 {
     if(Cell==FIntPoint::ZeroValue) return 0;
     const uint32 H=SeedFor(Cell,9301);
-    if(!Wave&&FMath::Abs(Cell.X)+FMath::Abs(Cell.Y)>1&&H%4==0) return 0;
-    return 5+int(H%4)+FMath::Min(Wave,3);
+    const int Site=State->Conquest.Active?ETConquest::Site(Cell):INDEX_NONE;
+    const bool CampaignCity=Site>0;
+    if(!CampaignCity&&!Wave&&FMath::Abs(Cell.X)+FMath::Abs(Cell.Y)>1&&H%4==0) return 0;
+    const int Population=5+int(H%4)+FMath::Min(Wave,3);
+    return ETConquest::DefenseCount(*State,Site,Population);
 }
 int AETWorld::TownRemaining(FIntPoint Cell) const
 {
@@ -59,10 +66,20 @@ void AETRegion::AddTownLandmarks()
     auto Owns=[&](FVector P){return Coord==FIntPoint(FMath::FloorToInt(P.X/AETWorld::RegionSize),FMath::FloorToInt(P.Y/AETWorld::RegionSize));};
     FVector Board(ETNav::Refuge(Cell)+FVector2D(640,-150),0); Board.Z=World->SurfaceHeight(Board.X,Board.Y);
     if(Owns(Board)) if(auto* B=World->Item(Prefix(Cell)+TEXT("board"),TEXT("townboard"),TEXT("Read settlement board"),Board)) {
+        ETCityWorks::DressBoard(*World,*B,ETConquest::Site(Cell));
         Residents.Add(B);auto* Text=NewObject<UTextRenderComponent>(B);Text->SetupAttachment(B->Mesh);
         Text->SetText(FText::FromString(TEXT("TOWN WATCH")));Text->SetHorizontalAlignment(EHTA_Center);
         Text->SetWorldSize(29);Text->SetTextRenderColor(FColor(239,223,176));Text->SetRelativeLocation(FVector(0,-19,308));
         Text->SetRelativeRotation(FRotator(0,-90,0));Text->SetCullDistance(9000);Text->RegisterComponent();
+        const int Site=ETConquest::Site(Cell);
+        if(Site==ETConquest::WestCenter||Site==ETConquest::EastCenter){
+            const bool West=Site==ETConquest::WestCenter;
+            FVector MastAt=Board+FVector(340,0,0);
+            MastAt.Z=World->SurfaceHeight(MastAt.X,MastAt.Y);
+            auto* Mast=World->Static(West?TEXT("SM_QuarterTurbine"):TEXT("SM_QuarterDish"),TEXT("Steel"),MastAt,FVector(.62),FRotator(0,West?65.:115.,0));
+            if(Mast){Mast->SetActorEnableCollision(false);Residents.Add(Mast);}
+            Text->SetText(FText::FromString(ETConquest::Name(Site)));
+        }
     }
     const auto Tower=World->TowerLocation(Cell);
     if(Owns(Tower)) {
@@ -75,29 +92,43 @@ void AETWorld::WalkerFell(AETAgent* A)
 {
     auto& T=State->Towns.FindOrAdd(A->TownCell);
     if(T.Claimed||A->TownIndex<0||A->TownIndex>=TownPopulation(A->TownCell,T.Wave)) return;
+    if(State->Conquest.MarchTo>=0&&ETConquest::Cell(State->Conquest.MarchTo)==A->TownCell)
+        State->Conquest.WalkerPositions.Remove(A->TownIndex);
     T.Dead|=1<<A->TownIndex; TownUnits.Remove(A->Id);
     if(TownRemaining(A->TownCell)) return;
     T.Claimed=true; T.Upkeep=State->Elapsed+Shift;
+    if(ETConquest::TrySecure(*this,ETConquest::Site(A->TownCell)))return;
     Say(TEXT("Town reclaimed. The refuge keeper has reopened trade. Use the settlement board to secure it."));
     Sound(TEXT("OreChime"),.8f);
 }
 void AETWorld::TickTowns(AETCharacter* P,float D)
 {
     TownTick-=D; if(TownTick>0) return;TownTick=.55f;
-    for(auto It=TownUnits.CreateIterator();It;++It) if(!It.Value().IsValid()) It.RemoveCurrent();
-    const FVector Here=P->GetActorLocation();const auto Cell=ETNav::District(FVector2D(Here));
+    for(auto It=TownUnits.CreateIterator();It;++It){
+        auto* A=It.Value().Get();
+        if(!A){It.RemoveCurrent();continue;}
+        const auto* Claim=State->Towns.Find(A->TownCell);
+        if(Claim&&(Claim->Claimed||(Claim->Dead&(1<<A->TownIndex)))){
+            State->AgentHealth.Remove(A->Id);A->Destroy();It.RemoveCurrent();
+        }else if(const auto* Wound=State->AgentHealth.Find(A->Id))A->Health=FMath::Min(*Wound,A->FullHealth);
+    }
+    FVector Here=P->GetActorLocation();
+    ETCommandUI::WatchPosition(*P,Here);
+    const auto Cell=ETNav::District(FVector2D(Here));
     if(Cell==FIntPoint::ZeroValue) return;
     const FVector2D Base=FVector2D(Cell)*ETNav::DistrictSpacing;
-    if(FVector2D::Distance(FVector2D(Here),Base)>28800) return;
+    if(FVector2D::Distance(FVector2D(Here),Base)>28800&&!ETWatch::ObservesBattle(*this,ETConquest::Site(Cell),*P)) return;
     auto* Existing=State->Towns.Find(Cell);
     if(!Existing&&!TownPopulation(Cell)) return;
     auto& T=State->Towns.FindOrAdd(Cell);
     if(T.Claimed) {
+        if(InCity(Here)&&ETConquest::TrySecure(*this,ETConquest::Site(Cell))) return;
         if(State->Elapsed<T.Upkeep) return;
         const int Owed=FMath::Clamp(FMath::FloorToInt((State->Elapsed-T.Upkeep)/Shift)+1,1,1000000);
         if(T.Treasury>=Wage*Owed) {T.Treasury-=Wage*Owed; T.Upkeep+=Shift*Owed; if(T.Defenses>0) TownFortifications(Cell,T.Defenses,true); return;}
         T.Treasury=0; T.Upkeep=State->Elapsed+Shift; return;
     }
+    ETConquest::CommitDefense(*State,ETConquest::Site(Cell));
     const int Quota=TownPopulation(Cell,T.Wave);
     const FVector2D Refuge=ETNav::Refuge(Cell);
     for(int I=0;I<Quota;++I) {
@@ -108,9 +139,20 @@ void AETWorld::TickTowns(AETCharacter* P,float D)
         const double X=I%2?3200.:-3200.,Y=I<4?R.FRandRange(3500.f,6600.f):R.FRandRange(-5000.f,3200.f);
         FVector Spawn(Base+FVector2D(X+R.FRandRange(-200.f,200.f),Y),0);
         if(T.Wave) Spawn=FVector(Refuge+FVector2D(X,Y*.45),0);
-        const FIntPoint Tile(FMath::FloorToInt(Spawn.X/RegionSize),FMath::FloorToInt(Spawn.Y/RegionSize));
-        auto* Region=Regions.FindRef(Tile); if(!Region||!Region->TerrainGrid) continue;
-        if(!ETAgentMovement::FindGroundSpawn(*this,Spawn))continue;
+        const FVector Usual=Spawn;
+        if(State->Conquest.MarchTo>=0&&State->Conquest.MarchLeft<=0&&ETConquest::Cell(State->Conquest.MarchTo)==Cell)
+            if(const auto* Last=State->Conquest.WalkerPositions.Find(I))Spawn=*Last;
+        const FVector Street=Spawn;AETRegion* Region=nullptr;bool Found=false;
+        for(const auto& Start:{Street,Usual}){
+            const FIntPoint Tile(FMath::FloorToInt(Start.X/RegionSize),FMath::FloorToInt(Start.Y/RegionSize));
+            Region=Regions.FindRef(Tile);if(!Region||!Region->TerrainGrid)continue;
+            for(double Offset:{0.,560.,-560.,1100.,-1100.,1650.,-1650.}){
+                Spawn=Start+FVector(0,Offset,0);
+                if(ETAgentMovement::FindGroundSpawn(*this,Spawn)){Found=true;break;}
+            }
+            if(Found||Street.Equals(Usual,1.))break;
+        }
+        if(!Found)continue;
         auto* A=GetWorld()->SpawnActor<AETAgent>(Spawn,FRotator::ZeroRotator); if(!A) continue;
         A->TownCell=Cell; A->TownIndex=I; A->SetOwner(Region); A->Configure(this,Id,TEXT("walker"));
         Region->Residents.Add(A);TownUnits.Add(Id,A);
