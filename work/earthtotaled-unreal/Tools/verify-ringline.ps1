@@ -5,7 +5,7 @@ $exe=(Resolve-Path (Join-Path $GameRoot 'EARTHtotaled/Binaries/Win64/EARTHtotale
 $qa=[IO.Path]::GetFullPath($QaRoot)
 if(Test-Path -LiteralPath $qa){throw 'Choose a fresh test folder for the rail survivor.'}
 [IO.Directory]::CreateDirectory((Join-Path $qa 'Saved')) | Out-Null
-$flags=@('-ETRingRide','-unattended','-windowed','-ResX=1600','-ResY=900','-nosound',('-UserDir="'+$qa+'"'))
+$flags=@('-ETRingRide','-unattended','-windowed','-ForceRes','-ResX=1600','-ResY=900','-nosound',('-UserDir="'+$qa+'"'))
 if($WorldSeed){$flags+="-ETTestWorldSeed=$WorldSeed"}
 if($Offscreen){$flags+='-RenderOffscreen'}
 if($ProfileTiming){$flags+='-ETRailTiming'}
