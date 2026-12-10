@@ -1,8 +1,10 @@
 #include "ETRingLine.h"
+#include "ETRailTripSetup.h"
 #include "ETRailDistricts.h"
 #include "ETGame.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
@@ -34,6 +36,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     if(P.Panel==TEXT("title")) {P.Action(Resume?TEXT("continue"):TEXT("new"));return;}
     if(P.Panel==TEXT("arrival")) P.FinishArrival();
     if(!P.Panel.IsEmpty()) {P.ClosePanel();return;}
+    if(!Resume&&!ETPreparePassengerTrip(*Zone,P))return;
     if(!Since) Since=Now;
     if(Now-Since>(Stage==23?85.:37.)) {
         const auto At=P.GetActorLocation();
@@ -59,6 +62,11 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     P.TestInvincible=true;
     Zone->WeatherOverride=ETClimate::Clear;
     auto* Move=P.GetCharacterMovement(); const auto Here=P.GetActorLocation();
+    auto AtStreet=[&](const AETRingLine& Line,int Stop){
+        const FVector Exit=Line.StreetLift(Stop);
+        const double Feet=Here.Z-P.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        return FVector::DistSquared2D(Here,Exit)<FMath::Square(190.)&&FMath::Abs(Feet-Exit.Z)<95.;
+    };
     auto SetUp=[&](FVector Location){
         Zone->StreamAround(Location,true);P.SetBase(static_cast<UPrimitiveComponent*>(nullptr));Move->StopMovementImmediately();
         Move->SetMovementMode(MOVE_Falling);P.SetActorLocation(Location,false,nullptr,ETeleportType::TeleportPhysics);
@@ -70,7 +78,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     };
     auto Look=[&](FVector At){P.GetController()->SetControlRotation((At-P.Camera->GetComponentLocation()).Rotation());};
     auto InsideStock=[&](int City,int Venue) {
-        const auto Target=Cache(City,Venue);const auto Id=CacheId(City,Venue);
+        const auto Target=Cache(City,Venue,Zone->State->RailSeed());const auto Id=CacheId(City,Venue);
         static TWeakObjectPtr<AETItem> Stock;
         if(!Stock.IsValid()||Stock->Id!=Id) {
             Stock.Reset();
@@ -79,7 +87,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
         if(!Stock.IsValid()) return false;
         Look(Stock->Mesh->Bounds.Origin);
         Walk(Target+FVector2D(0,170),30);
-        if(Here.Y>Lot(City,Venue).Y+Front(Get(City).Places[Venue].Shell)-95||!P.Focus||P.Focus->Id!=Id) return false;
+        if(Here.Y>Lot(City,Venue,Zone->State->RailSeed()).Y+Front(Get(City).Places[Venue].Shell)-95||!P.Focus||P.Focus->Id!=Id) return false;
         const int Before=Zone->State->Scrap;P.Interact();
         return Zone->State->Consumed.Contains(Id)&&Zone->State->Scrap>Before;
     };
@@ -134,7 +142,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
             else if(Move->IsMovingOnGround()&&!LocalRing->Riding(P)){Move->StopMovementImmediately();P.Interact();Next(36);}return;
         }
         if(Stage==36) {
-            if(L.Z>-3150){End(false,TEXT("station street exit did not reach the ground"));return;}
+            if(!AtStreet(*LocalRing,Stop)){End(false,FString::Printf(TEXT("station street exit did not reach the ground at %s / survivor %s / street %s"),ETRing::CityName(City),*Here.ToString(),*LocalRing->StreetLift(Stop).ToString()));return;}
             Write(FString::Printf(TEXT("Boarded, jumped off and reached the street at %s"),ETRing::CityName(City)));
             Next((City==1||City==3||City==11||City==15)?37:38);return;
         }
@@ -145,7 +153,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
             return;
         }
         if(Stage==0||(Stage==38&&Now-Since>.2)) {
-            const auto XY=Lot(City,Venue)+FVector2D(0,Front(Get(City).Places[Venue].Shell)+235);
+            const auto XY=Lot(City,Venue,Zone->State->RailSeed())+FVector2D(0,Front(Get(City).Places[Venue].Shell)+235);
             SetUp(FVector(XY,Zone->Height(XY.X,XY.Y)+110));Next(1);return;
         }
         if(Stage==1&&InsideStock(City,Venue)) {
@@ -229,7 +237,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     auto* Ring=Zone->RailLines[ETRing::East];const auto Home=Ring->Platform(Station);
     const auto Side=Home.GetRotation().GetAxisY(),L=Home.InverseTransformPosition(Here);
     const auto Street=FVector2D(Ring->StreetLift(Station));
-    const auto LotXY=Lot(City,0);
+    const auto LotXY=Lot(City,0,Zone->State->RailSeed());
     const auto Lane=FVector2D(LotXY.X,Street.Y+80);
     if(Stage==0) {
         Ring->Clock()=ETRing::Period(Ring->Service)-1.2;Ring->PositionCar(Ring->Clock());
@@ -243,7 +251,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
         else if(Move->IsMovingOnGround()&&!Ring->Riding(P)){Move->StopMovementImmediately();P.Interact();Next(3);}return;
     }
     if(Stage==3) {
-        if(L.Z>-3200){End(false,TEXT("street lift did not descend"));return;}
+        if(!AtStreet(*Ring,Station)){End(false,TEXT("street lift did not reach the Windfall sidewalk"));return;}
         if(Walk({Street.X,Lane.Y})){Write(TEXT("Jumped off the East Ring and took the lift down at Windfall Reach"));Next(4);}return;
     }
     if(Stage==4) {if(Walk(Lane)) Next(5);return;}

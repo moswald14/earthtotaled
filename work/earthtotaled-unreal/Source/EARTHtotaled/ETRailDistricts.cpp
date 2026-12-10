@@ -7,6 +7,24 @@
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
 
+FVector2D ETRailDistrict::Lot(int City,int Place,int32 RailSeed)
+{
+    const auto Block=FVector2D(ETNav::District(ETRing::CityStation(City)))*ETNav::DistrictSpacing;
+    const auto Original=Block+FVector2D(Place?1220.:-2150.,-12800.);
+    if(RailSeed>=0)return Original;
+    static int32 Seed=0;static TMap<FIntPoint,FVector2D> Lots;
+    if(Seed!=RailSeed){Lots.Reset();Seed=RailSeed;}
+    const FIntPoint Key(City,Place);if(const auto* Found=Lots.Find(Key))return *Found;
+    // Stay on the same public sidewalk. The shop, salvage, map pin and door test share its address.
+    const double Direction=Place?1.:-1.;
+    for(int Parcel=0;Parcel<4;++Parcel){
+        const auto At=Original+FVector2D(Direction*Parcel*6400.,0.);
+        if(!ETRing::NearWatershedTrack(At,2050.,RailSeed)){Lots.Add(Key,At);return At;}
+    }
+    const auto Back=Original+FVector2D(Direction*6400.,-6400.);
+    Lots.Add(Key,Back);return Back;
+}
+
 void AETRegion::AddRailQuarter()
 {
     using namespace ETRailDistrict;
@@ -32,7 +50,7 @@ void AETRegion::AddRailQuarter()
         Sign->SetText(FText::FromString(Label));Sign->SetCullDistance(12000);
     };
     for(int I=0;I<2;++I) {
-        const auto XY=Lot(City,I);
+        const auto XY=Lot(City,I,World->State->RailSeed());
         if(!Owns(XY)) continue;
         const auto& V=Q.Places[I];
         // The meshes include a 32 cm foundation slab. Bring its walkable top to the sidewalk.
@@ -64,7 +82,7 @@ void AETRegion::AddRailQuarter()
         Light->SetupAttachment(Shell->GetRootComponent());Light->RegisterComponent();
         Light->SetWorldLocation(Pos+FVector(0,-60,280));Light->SetLightColor(FLinearColor(Q.Color));
         Light->SetIntensity(2300);Light->SetAttenuationRadius(730);Light->SetCastShadows(false);Light->SetMaxDrawDistance(9000);
-        const FVector Counter(Cache(City,I),Pos.Z+16);
+        const FVector Counter(Cache(City,I,World->State->RailSeed()),Pos.Z+16);
         Put(TEXT("SM_Bench"),TEXT("Wood"),Counter,180,FVector(1.1,1.24,1.35));
         if(auto* Stockpile=World->Item(CacheId(City,I),TEXT("container"),FString(TEXT("Search "))+V.Contents,Counter+FVector(0,0,72),0,V.Stock)) Residents.Add(Stockpile);
     }
@@ -74,7 +92,16 @@ void AETRegion::AddRailQuarter()
         Put(FString(TEXT("SM_Quarter"))+Q.Landmark,TEXT("Steel"),Ground(Monument),City%2?7.:-5.);
     }
     // A street-level sign ties the shops to their boarding point even when the train has left.
-    const auto Board=Stop+FVector2D(150,-365);
+    FVector2D Board=Stop+FVector2D(150,-365);
+    if(World->State->WatershedEdition==1){
+        const int Service=City/ETRing::Stops,Station=City%ETRing::Stops;
+        const double A=ETRing::DockParam(Service,Station),Half=ETRing::StepSize(Service)*.5;
+        const auto Tangent=(ETRing::Track(Service,A+Half,World->State->RailSeed())-ETRing::Track(Service,A-Half,World->State->RailSeed())).GetSafeNormal();
+        const FVector2D Normal(-Tangent.Y,Tangent.X);
+        const auto Lift=ETRing::LiftPoint(Service,Station);
+        const double Side=((Lift-Stop)|Normal)>=0.?1.:-1.;
+        Board=Lift+Normal*(Side*600.);
+    }
     if(Owns(Board)) {
         const auto P=Ground(Board);
         auto* Stand=Put(TEXT("SM_Sign"),TEXT("Greenline"),P);
@@ -100,7 +127,7 @@ void AETRegion::AddRailQuarter()
         if((3*Row+Col+City)%Style.Spacing!=0||(Col==0&&Row==-2)) continue;
         if(FMath::Abs(Row-Plan.Core.Y)+FMath::Abs(Col-Plan.Core.X)>3) continue;
         const FVector2D Yard=Town+FVector2D(Col*6400.,Row*6400.+1630.);
-        if(!Owns(Yard)) continue;
+        if(!Owns(Yard)||ETRing::NearWatershedTrack(Yard,2000.,World->State->RailSeed())) continue;
         const double Turn=City==8||City==9?25.:((Col%2)?180.:0.);
         StreetFixtures.Emplace(FRotator(0,Turn,0),Ground(Yard),FVector(Style.Scale));
     }

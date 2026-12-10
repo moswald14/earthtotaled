@@ -1,5 +1,6 @@
 #include "ETWake.h"
 #include "ETNature.h"
+#include "ETRing.h"
 #include "ETGeology.h"
 #include "ETGame.h"
 #include "Engine/World.h"
@@ -199,7 +200,14 @@ void AETRegion::AddDetails()
     // A reproducible campsite belongs to each wilderness house. Never place it in roads.
     for(int32 I=0;I<2;++I) {
         FVector Home=W->HouseAnchor(C,I); if(ETWake::Reserved(W->State->Wake,FVector2D(Home),1300)||W->InCity(Home)||InHighwayGrounds(FVector2D(Home),700)||OnHighway(FVector2D(Home),750)) continue;
-        FVector P=Home+FVector(1600,0,0); P.Z=W->Height(P.X,P.Y);
+        FVector P=Home+FVector(1600,0,0);
+        if(W->Watershed.Active()){
+            const int32 RailSeed=W->State->RailSeed();
+            if(W->Watershed.Clear(FVector2D(Home),1300.)||ETRing::NearWatershedTrack(FVector2D(Home),1500.,RailSeed)||
+               W->Watershed.Clear(FVector2D(P),600.)||ETRing::NearWatershedTrack(FVector2D(P),1300.,RailSeed))continue;
+            Home.Z=W->Height(Home.X,Home.Y);
+        }
+        P.Z=W->Height(P.X,P.Y);
         const FString Id=FString::Printf(TEXT("v11-camp%d,%d-%d"),C.X,C.Y,I);
         Put(TEXT("SM_CampShelter"),TEXT("Canvas"),P); Put(TEXT("SM_Barrel"),TEXT("Rust"),P+FVector(400,120,0));
         Cache(Id,TEXT("pantry"),P+FVector(0,100,25),TEXT("Search woodland camp"));

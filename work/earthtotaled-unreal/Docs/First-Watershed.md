@@ -1,6 +1,6 @@
 # The First Watershed
 
-This private Windows beta extends the 1.25.0 World Archive build in Unreal Engine 5.8.4.
+Private Windows beta **1.26.0** builds on World Archive in Unreal Engine 5.8.4.
 
 ## Play the region
 
@@ -18,7 +18,7 @@ At the gallery, the survey plate gives a spoken hint. Carry the Borer into the a
 
 The generator samples a longitudinal valley profile every 12 metres. Seed and globe coordinates determine the valley bends, reservoir exposure and mountain relief. The profile connects headwater tributaries, a former upland lake, a reservoir, a spillway and an estuary. Sediment, terraces, the high-bank county road, compact mill and ferry towns and beached boats all reference that survey. The larger Cinder Quay district uses its established campaign and street layout.
 
-The railway survey blends existing station approaches into straight engineered stretches and curves, diverts around faction grounds and indexes spans for clearance checks. A moving train, its track meshes, the map and pier protection consult the same alignment. Each village retains an open bell court. A shelf logistics reservation leaves room for the later accelerator approach. The deep shelf beyond the gallery remains available for the later life-sample vault.
+The railway survey connects level station approaches, straight runs and curves around faction grounds. It limits grades to 12.5%, cuts hillsides where necessary and carries the line above built-up streets. Shops beside low platforms share one address across their doors, salvage and map pins. The trains, tracks, map and pier protection consult the same alignment. Each village retains an open bell court. A shelf logistics reservation leaves room for the later accelerator approach. The deep shelf beyond the gallery remains available for the later life-sample vault.
 
 The Borer and square cutter share the existing volumetric terrain and save pipeline. Shale gives way to denser limestone and basalt. Fracture progress, depleted pockets, terrain cuts, the town watch and station repair persist in the survivor slot.
 
@@ -30,4 +30,4 @@ Native Unreal loading postcards appear during map travel. They use the original 
 
 ## Reproduce the packaged route check
 
-From PowerShell, run `Tools/verify-watershed.ps1` with the Shipping executable and a fresh disposable profile path. `-WorldSeed`, `-Latitude` and `-Longitude` select the test world. `-Route math` runs the shorter geometry and faction-clearance checks. The default field route also exercises the gate, survivor movement, roadster, train, jetpack, Borer and save reload. The profile's `Saved` directory contains the test log, loading trace and six screenshot views.
+From PowerShell, run `Tools/verify-watershed.ps1` with the Shipping executable and a fresh disposable profile path. `-WorldSeed`, `-Latitude` and `-Longitude` select the test world. `-Route math` checks the seeded survey. `-Route clearance` sweeps a passenger-sized capsule over the actual streamed colliders on all four services. The default field route exercises the gate, walking, roadster, train, jetpack, Borer and save reload. Its `Saved` directory contains the test log, loading trace and six screenshot views. `Tools/verify-ringline.ps1` also boards at street level, rides the full West Ring and resumes a moving checkpoint.

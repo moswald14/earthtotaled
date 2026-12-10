@@ -202,7 +202,7 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
             }
         }
         if(Chart.Span<=60000) for(int K=0;K<2*ETRing::Stops;++K) for(int J=0;J<2;++J) {
-            const auto Pxl=Chart.Plot(ETRailDistrict::Lot(K,J));
+            const auto Pxl=Chart.Plot(ETRailDistrict::Lot(K,J,S.RailSeed()));
             if(!Inset.IsInsideOrOn(Pxl)) continue;
             const auto& Quarter=ETRailDistrict::Get(K);
             const bool Taken=S.Consumed.Contains(ETRailDistrict::CacheId(K,J));

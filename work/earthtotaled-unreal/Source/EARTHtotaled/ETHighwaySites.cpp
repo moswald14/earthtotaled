@@ -1,4 +1,5 @@
 #include "ETGame.h"
+#include "ETRing.h"
 #include "ETGeology.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -58,7 +59,7 @@ void AETRegion::BuildHighwaySites()
             if(Mix%3!=0&&FCString::Strcmp(Row.Name,TEXT("Market Street"))&&FCString::Strcmp(Row.Name,TEXT("Shelter Approach"))) continue;
             for(int Side:{-1,1}) {
                 const auto At=Cross+FVector2D(Side*(Col.Width*.5+91),Side*(Row.Width*.5+106));
-                if(Belongs(At)) Prop(TEXT("SM_CrossingSignal"),TEXT("Steel"),Ground(At),FVector::OneVector,Side<0?0.:180.);
+                if(Belongs(At)&&!ETRing::NearWatershedTrack(At,650.,World->State->RailSeed()))Prop(TEXT("SM_CrossingSignal"),TEXT("Steel"),Ground(At),FVector::OneVector,Side<0?0.:180.);
             }
         }
 

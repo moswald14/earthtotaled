@@ -18,6 +18,8 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
+void ETRailClearanceTrial(AETWorld& World,AETCharacter& Survivor);
+
 // Executed exclusively by the existing opt-in, disposable-profile shipping trial dispatcher.
 namespace ETWatershed
 {
@@ -74,6 +76,7 @@ namespace ETWatershed
     void Trial(AETWorld& W,AETCharacter& P,const FString& Route)
     {
         if(Route==TEXT("watershed-legacy")){Legacy(W,P);return;}
+        if(Route==TEXT("watershed-clearance")){ETRailClearanceTrial(W,P);return;}
         static int Phase=0,Scene=0;static double Since=0,StartFuel=0,BaseZ=0,Begin=0;
         static FVector Start;static bool Shot=false,Ended=false;static int32 BeforeWater=0,BeforeCores=0;static uint32 SurveyId=0;
         if(Ended)return;auto& S=*W.State;auto& Plan=W.Watershed;const auto Now=FPlatformTime::Seconds();
@@ -88,11 +91,14 @@ namespace ETWatershed
             Free();Survey(W);
             if(Route==TEXT("watershed-math")){End();return;}
             Check(Plan.Active(),TEXT("Packaged new world owns a first watershed"));
-            double Clearance=DBL_MAX,StopHeight=0.,Grade=0.,ShoulderGap=0.;
+            double Clearance=DBL_MAX,StopHeight=0.,Grade=0.,ShoulderGap=0.,RailGrade=0.;
             int HighestLine=0,HighestStop=0;
             for(auto* Line:W.RailLines){
+                FVector LastRail;
                 for(int I=0;I<=ETRing::SpanCount(Line->Service)*4;++I){
                     const auto At=Line->RoutePoint(I*ETRing::StepSize(Line->Service)/4.);
+                    if(I)RailGrade=FMath::Max(RailGrade,FMath::Abs(At.Z-LastRail.Z)/FMath::Max(1.,FVector::Dist2D(At,LastRail)));
+                    LastRail=At;
                     Clearance=FMath::Min(Clearance,At.Z-W.Height(At.X,At.Y));
                 }
                 for(int I=0;I<ETRing::StopCount(Line->Service);++I){
@@ -110,6 +116,7 @@ namespace ETWatershed
             }
             Check(Clearance>220.,FString::Printf(TEXT("Four live guideways: minimum terrain clearance %.1f m"),Clearance*.01));
             Check(StopHeight<600.,FString::Printf(TEXT("Highest boarding platform %.1f m at service %d stop %d"),StopHeight*.01,HighestLine,HighestStop));
+            Check(RailGrade<=.126,FString::Printf(TEXT("Steepest measured railway grade across all four services %.2f%%"),RailGrade*100.));
             Check(Grade<.16&&ShoulderGap<48.,FString::Printf(TEXT("County road including highway intersections: steepest 5 m grade %.1f%%; maximum road-to-ground gap outside bridge %.1f cm"),100*Grade,ShoulderGap));
             SurveyId=Plan.Signature;BeforeCores=S.Cores;S.ClockOffset=ETDay::At(13)-S.Elapsed;W.WeatherOverride=ETClimate::Clear;W.UpdateDaylight();
             // The actual crash handoff issues the first firearm and starts the finite gate encounter.

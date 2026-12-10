@@ -1,8 +1,12 @@
 #include "ETRingLine.h"
+#include "ETRailTripSetup.h"
 #include "ETGame.h"
 #include "Engine/DamageEvents.h"
 #include "HAL/FileManager.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "Engine/GameViewportClient.h"
@@ -12,6 +16,25 @@
 #include "Misc/Parse.h"
 
 void ETRecordFrame(double WallMs,bool Finish);
+
+bool ETPreparePassengerTrip(AETWorld& World,AETCharacter& Survivor)
+{
+    if(World.State->WatershedWatch==1){
+        ETWatershed::UpdateOpening(World);
+        for(int I=0;I<3;++I){
+            const auto Id=FString::Printf(TEXT("watershed-watch-%d"),I);
+            if(auto* Enemy=World.LiveThreats.FindRef(Id);IsValid(Enemy))Enemy->TakeDamage(450,FDamageEvent(),Survivor.Controller,&Survivor);
+        }
+        ETWatershed::UpdateOpening(World);
+        return false;
+    }
+    if(World.State->WatershedWatch==2){
+        Survivor.SetActorLocation(World.RingTrain->StreetLift(0)+FVector(0,0,98),false,nullptr,ETeleportType::TeleportPhysics);
+        Survivor.Interact();
+        return false;
+    }
+    return true;
+}
 
 // Called only in an explicitly isolated packaged test run. The entire lap uses normal based movement.
 void AETRingLine::TestRide(AETCharacter& P)
@@ -72,19 +95,10 @@ void AETRingLine::TestRide(AETCharacter& P)
         if(!P.Panel.IsEmpty()) P.ClosePanel();
         P.TestInvincible=true;
         Zone->WeatherOverride=ETClimate::Clear;
-        // This test starts through the same south-gate and breaker handoff as a fresh survivor.
-        if(Zone->State->WatershedWatch==1){
-            ETWatershed::UpdateOpening(*Zone);
-            for(int I=0;I<3;++I){
-                const auto Key=FString::Printf(TEXT("watershed-watch-%d"),I);
-                if(auto* A=Zone->LiveThreats.FindRef(Key);IsValid(A))A->TakeDamage(450,FDamageEvent(),P.Controller,&P);
-            }
-            ETWatershed::UpdateOpening(*Zone);
-            return;
-        }
+        if(!ETPreparePassengerTrip(*Zone,P))return;
         const auto StartPoint=StreetLift(0)+FVector(0,0,98);
         P.SetActorLocation(StartPoint,false,nullptr,ETeleportType::TeleportPhysics);
-        if(Zone->State->WatershedWatch==2){P.Interact();return;}
+
         Zone->State->RingClock=ETRing::Schedule().Arrival[1]; PositionCar(Zone->State->RingClock);
         P.Interact();
         if(Home.InverseTransformPosition(P.GetActorLocation()).Z<0) {
@@ -119,7 +133,18 @@ void AETRingLine::TestRide(AETCharacter& P)
         return;
     }
     if(Stage==3) {
-        if(!Riding(P)) {Finish(false,FString::Printf(TEXT("Lost deck at %.1f km/h, clock %.2f, offset %s"),Phase.Speed*.036,Zone->State->RingClock,*Deck->GetComponentTransform().InverseTransformPosition(P.GetActorLocation()).ToString()));return;}
+        if(!Riding(P)) {
+            const FVector Where=P.GetActorLocation();auto* Move=P.GetCharacterMovement();
+            Log(FString::Printf(TEXT("Passenger at %s, mode %d, base %s, floor %s, deck pitch %.1f, vertical velocity %.1f"),
+                *Where.ToString(),int(Move->MovementMode),*GetNameSafe(P.GetMovementBaseObject()),*GetNameSafe(Move->CurrentFloor.HitResult.GetComponent()),Deck->GetComponentRotation().Pitch,P.GetVelocity().Z));
+            TArray<FOverlapResult> Contacts;FCollisionQueryParams Q(SCENE_QUERY_STAT(RailClearance),false,&P);
+            GetWorld()->OverlapMultiByObjectType(Contacts,Where,FQuat::Identity,FCollisionObjectQueryParams::AllObjects,FCollisionShape::MakeCapsule(60.,120.),Q);
+            for(const auto& Contact:Contacts)if(auto* Component=Contact.GetComponent()){
+                auto* Mesh=Cast<UStaticMeshComponent>(Component);
+                Log(FString::Printf(TEXT("Nearby %s / %s / %s"),*GetNameSafe(Contact.GetActor()),*GetNameSafe(Component),*GetNameSafe(Mesh?Mesh->GetStaticMesh():nullptr)));
+            }
+            Finish(false,FString::Printf(TEXT("Lost deck at %.1f km/h, clock %.2f, offset %s"),Phase.Speed*.036,Zone->State->RingClock,*Deck->GetComponentTransform().InverseTransformPosition(Where).ToString()));return;
+        }
         const auto Local=Deck->GetComponentTransform().InverseTransformPosition(P.GetActorLocation());
         const double CurrentDrift=FVector::Dist2D(Seat,Local);
         if(CurrentDrift>200.&&FMath::FloorToInt(CurrentDrift/150.)>FMath::FloorToInt(Drift/150.))

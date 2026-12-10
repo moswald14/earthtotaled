@@ -2,6 +2,7 @@
 #include "ETGame.h"
 #include "ETLoading.h"
 #include "ETWatershedRoad.h"
+#include "ETWatershedGrade.h"
 #include "ETCampaignField.h"
 #include "ETCommandUI.h"
 #include "Misc/App.h"
@@ -316,6 +317,7 @@ double AETWorld::Height(double X,double Y) const
         }
     }
     H=GradeHighway(X,Y,H);
+    H=ETRing::CutRailApproach(*this,{X,Y},H);
     H=ETWatershed::RoadGround(Watershed,{X,Y},H);
     for(int I=0;I<2;++I){const auto Field=ETWake::Field(I,State->Wake);const auto Offset=(FVector2D(X,Y)-Field).GetAbs();
         const double Edge=FMath::Max(Offset.X-6100.,Offset.Y-900.);
@@ -678,13 +680,16 @@ bool AETRegion::AdvanceGenerate()
         const auto Cell=ETNav::District(FVector2D(City));
         const auto Plan=ETCityscape::Plan(Cell,W->State->Seed);
         const int RailCity=ETRing::CityIn(Cell);
+        TArray<FVector2D,TInlineAllocator<2>> Shops;
+        if(RailCity!=INDEX_NONE&&W->Watershed.Active())for(int I:{0,1})Shops.Add(ETRailDistrict::Lot(RailCity,I,W->State->RailSeed()));
         for(int32 Y=-3;Y<=3;++Y) for(int32 X=-3;X<=3;++X) {
             FVector P=City+FVector(X*6400,Y*6400,0); if(!Belongs(P)) continue;
             const FString Prefix=FString::Printf(TEXT("city%d,%d-block%d,%d"),int32(City.X/160000),int32(City.Y/160000),X,Y);
             const bool Landmark=(X==-1&&Y==0)||(X==1&&Y==0)||(X==0&&Y==-1)||(X==0&&Y==1)||(X==2&&Y==2)||(RailCity!=INDEX_NONE&&X==0&&Y==-2);
             for(int32 Side=-1;Side<=1&&!Landmark;Side+=2) {
                 FVector B=P+FVector(Side*1600,0,0);
-                if(ETRing::NearWatershedTrack(FVector2D(B),1480.,W->State->RailSeed()))continue;
+                if(ETRing::NearWatershedTrack(FVector2D(B),1480.,W->State->RailSeed())||
+                    Shops.ContainsByPredicate([&](FVector2D Shop){return (FVector2D(B)-Shop).SizeSquared()<FMath::Square(2300.);}))continue;
                 bool Tall=(X+Y+Side)%3==0;
                 if(RailCity==4||RailCity==9||RailCity==11||RailCity==14) Tall|=(X%2==0&&Y!=0);
                 const uint32 Roll=W->SeedFor({Cell.X*32+X*2+int(Side>0),Cell.Y*16+Y},3247);

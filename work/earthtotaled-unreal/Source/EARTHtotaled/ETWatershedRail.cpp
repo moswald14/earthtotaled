@@ -1,4 +1,7 @@
 #include "ETRing.h"
+#include "ETWatershedGrade.h"
+#include "ETGame.h"
+#include "ETRingLine.h"
 
 namespace ETRing
 {
@@ -59,6 +62,26 @@ namespace ETRing
         double F=P/StepSize(L);
         if(Shuttle(L))F=FMath::Clamp(F,0.,double(N));else F-=N*FMath::FloorToDouble(F/N);
         const int I=FMath::Clamp(FMath::FloorToInt(F),0,N-1);return FMath::Lerp(Shape[I],Shape[I+1],F-I);
+    }
+    double CutRailApproach(const AETWorld& W,FVector2D P,double Original)
+    {
+        if(!W.RingTrain||!W.Watershed.Active())return Original;
+        auto& A=Survey(-W.State->RailSeed());
+        const auto* Segments=A.Tiles.Find({FMath::FloorToInt32(P.X/16000.),FMath::FloorToInt32(P.Y/16000.)});
+        if(!Segments)return Original;
+        double Ground=Original;
+        for(const auto& Segment:*Segments){
+            const auto& XY=A.Line[Segment.Key];
+            const auto Start=XY[Segment.Value],Delta=XY[Segment.Value+1]-Start;
+            const double T=FMath::Clamp(((P-Start)|Delta)/FMath::Max(1.,Delta.SizeSquared()),0.,1.);
+            const double D2=(P-Start-T*Delta).SizeSquared();if(D2>=2100.*2100.)continue;
+            const auto* Line=W.RailLines[Segment.Key];
+            const double Ceiling=Line->RoutePoint((Segment.Value+T)*StepSize(Segment.Key)).Z-320.;
+            if(Ceiling>=Ground)continue;
+            const double Shoulder=FMath::SmoothStep(660.,2100.,FMath::Sqrt(D2));
+            Ground=FMath::Min(Ground,FMath::Lerp(Ceiling,Original,Shoulder));
+        }
+        return Ground;
     }
     bool NearWatershedTrack(FVector2D P,double M,int32 Seed)
     {

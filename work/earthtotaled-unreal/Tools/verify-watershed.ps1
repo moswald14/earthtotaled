@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$GameExecutable,
     [Parameter(Mandatory)][string]$Profile,
     [int]$WorldSeed=771122,[double]$Latitude=46.77,[double]$Longitude=-92.10,
-    [ValidateSet('field','math','legacy')][string]$Route='field',
+    [ValidateSet('field','math','legacy','clearance')][string]$Route='field',
     [string]$LegacySave
 )
 $ErrorActionPreference='Stop'
@@ -20,10 +20,12 @@ $invariant=[Globalization.CultureInfo]::InvariantCulture
 $options=@(('-UserDir="'+$testRoot+'"'),('-ETWakeTest=watershed-'+$Route),('-ETTestWorldSeed='+$WorldSeed),
     ('-ETTestLatitude='+$Latitude.ToString($invariant)),('-ETTestLongitude='+$Longitude.ToString($invariant)),
     '-ETWatershedTrace','-windowed','-ForceRes','-ResX=1280','-ResY=720','-nosplash','-NoScreenMessages','-RenderOffscreen')
+if($Route -eq 'clearance'){$options+='-nullrhi';$options+='-nosound'}
 $job=Start-Process -FilePath $exe -ArgumentList $options -WindowStyle Hidden -PassThru
 if(!$job.WaitForExit(540000)){$job.Kill();throw 'The isolated watershed playtest timed out.'}
-$report=Join-Path $testRoot 'Saved/watershed-trial.txt'
+$name=if($Route -eq 'clearance'){'rail-clearance.txt'}else{'watershed-trial.txt'}
+$report=Join-Path $testRoot ('Saved/'+$name)
 if(!(Test-Path -LiteralPath $report)){throw "The game exited without a report ($($job.ExitCode))."}
 $lines=Get-Content -LiteralPath $report
 $lines
-if($job.ExitCode -ne 0 -or $lines[-1] -ne 'COMPLETE PASS'){throw "Playtest failed in $testRoot"}
+if($job.ExitCode -ne 0 -or $lines[-1] -ne 'COMPLETE PASS'){throw "Playtest exited $($job.ExitCode) in $testRoot"}

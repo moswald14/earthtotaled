@@ -144,7 +144,7 @@ void AETWorld::CheckAtlasInput(AETCharacter* P,TFunctionRef<void(bool,const FStr
     Check(State->TrackedPin==0&&State->MapPins.Num()==1,TEXT("Clicking a saved marker restores its compass bearing"));
     Key(EKeys::L);
     const int PriorPins=State->MapPins.Num();
-    const auto Venue=ETRailDistrict::Lot(0,1);
+    const auto Venue=ETRailDistrict::Lot(0,1,State->RailSeed());
     Click(EKeys::LeftMouseButton,Chart().Plot(Venue));
     Check(State->MapPins.Num()==PriorPins+1&&State->MapPins.IsValidIndex(State->TrackedPin)&&State->MapPins[State->TrackedPin].Equals(Venue,1.),TEXT("L frames the local station and clicking a shop sets its waypoint"));
     Key(EKeys::Delete);Key(EKeys::R);

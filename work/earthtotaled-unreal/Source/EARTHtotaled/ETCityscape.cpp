@@ -2,6 +2,7 @@
 #include "ETGame.h"
 #include "ETConquest.h"
 #include "ETRailDistricts.h"
+#include "ETRing.h"
 #include "ETWake.h"
 #include "Components/TextRenderComponent.h"
 
@@ -122,7 +123,7 @@ namespace ETCityscape
         const auto Cell=ETNav::District(XY);
         const auto Kind=Plan(Cell,Seed).Venue;
         if(Kind!=V::None&&XY.Equals(Address(Cell,RailSeed),1.)) return Name(Cell,Kind);
-        return ETRailDistrict::PinLabel(XY,Index);
+        return ETRailDistrict::PinLabel(XY,Index,RailSeed);
     }
 
     bool BuildLot(AETRegion& R,const FPlan& City,FIntPoint Block,int Side,FVector B,bool LegacyTall,uint32 Roll)
@@ -181,6 +182,12 @@ namespace ETCityscape
         if(Core&&!KeepRefuge&&Side==-1&&(Distance<=1||Roll%3==0)
            &&!ETWake::Reserved(W.State->Wake,FVector2D(B+Front),2250)){
             const bool Industry=City.Form==F::Port||City.Form==F::Mill;
+            const int32 RailSeed=W.State->RailSeed();
+            // The row is offset a full block from its parent lot. Check each facade before placing its stock.
+            for(int I:{-1,0,1}){
+                const auto Center=FVector2D(B+Front+FVector(I*1450,0,0));
+                if(ETRing::NearWatershedTrack(Center,1600.,RailSeed))return Tall;
+            }
             if(Industry){
                 for(int I:{-1,0,1}) Put(TEXT("SM_CityDockLoft"),TEXT("Brick"),Front+FVector(I*1450,0,0));
             }else Put(TEXT("SM_CityArcade"),TEXT("Brick"),Front);

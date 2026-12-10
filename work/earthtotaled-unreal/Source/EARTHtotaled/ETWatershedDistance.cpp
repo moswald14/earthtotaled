@@ -1,5 +1,5 @@
 #include "ETGame.h"
-#include "ETRing.h"
+#include "ETWatershedSettlement.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
@@ -53,7 +53,9 @@ void ETWatershed::DistantView(AETWorld& W,FVector Eye)
             Proxy->bAffectDistanceFieldLighting=false;Proxy->SetCullDistance(182000);Proxy->RegisterComponent();W.DistantSilhouettes.Add(Proxy);
         };
         for(auto K:{Mill,Ferry}){
-            Put(W.Watershed.Place(K)+W.Watershed.Right*2980.,K==Mill?TEXT("SM_CityMillTower"):TEXT("SM_CityDockLoft"),.86,FVector(W.Watershed.Forward,0).Rotation().Yaw-90,K==Mill?.37/.86:1.);
+            const auto Lot=VillageLandmark(W.Watershed,K,W.State->RailSeed());
+            if(Lot.Y)Put(VillageParcel(W.Watershed,K,Lot),K==Mill?TEXT("SM_CityMillTower"):TEXT("SM_CityDockLoft"),.86,
+                         FVector(W.Watershed.Forward,0).Rotation().Yaw-Lot.Y*90.,K==Mill?.37/.86:1.);
         }
         ETNav::Sites(FBox2D({-45000.,-220000.},{220000.,35000.}),[&](const ETNav::FSite& Site){
             for(int Sign:{-1,1})Put(Site.At(Sign*8450.,-2100.),Site.Bug?TEXT("SM_BellowsHive"):TEXT("SM_ParallaxSpire"),.88,FVector(Site.Inward,0).Rotation().Yaw-90.);

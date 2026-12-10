@@ -165,7 +165,7 @@ void AETCharacter::UseMapPoint(FVector2D Pixel,const ETNav::FChart& Chart,bool P
             Consider(ETRing::Dock(Line,I));
             if(Chart.Span<=60000) Consider(ETRing::LiftPoint(Line,I));
         }
-    if(Chart.Span<=60000) for(int City=0;City<ETRing::Stops*2;++City) for(int I:{0,1}) Consider(ETRailDistrict::Lot(City,I));
+    if(Chart.Span<=60000) for(int City=0;City<ETRing::Stops*2;++City) for(int I:{0,1}) Consider(ETRailDistrict::Lot(City,I,S->RailSeed()));
     if(Chart.Span<=85000&&ETCityscape::Plan(SelectedCity,S->Seed).Venue!=ETCityscape::EVenue::None)
         Consider(ETCityscape::Address(SelectedCity,S->RailSeed()));
     if(Found!=INDEX_NONE) S->TrackedPin=Found;

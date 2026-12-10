@@ -29,10 +29,7 @@ namespace ETRailDistrict
         };
         return Quarters[City];
     }
-    inline FVector2D Lot(int City,int Place) {
-        const auto Block=FVector2D(ETNav::District(ETRing::CityStation(City)))*ETNav::DistrictSpacing;
-        return Block+FVector2D(Place?1220.:-2150.,-12800.);
-    }
+    FVector2D Lot(int City,int Place,int32 RailSeed=0);
     inline double Front(EShell S) {return S==EShell::Hall?900.:S==EShell::Flats?600.:505.;}
     struct FStreet { const TCHAR* Name; const TCHAR* Fixture; const TCHAR* Material; double Scale; int Spacing; };
     inline const FStreet& Street(int City) {
@@ -57,11 +54,11 @@ namespace ETRailDistrict
         return Styles[City];
     }
     inline FString CacheId(int City,int Place) {return FString::Printf(TEXT("rail-quarter/%d/%d"),City,Place);}
-    inline FVector2D Cache(int City,int Place) {return Lot(City,Place)+FVector2D(0.,-130.);}
-    inline FString PinLabel(FVector2D XY,int Index) {
+    inline FVector2D Cache(int City,int Place,int32 RailSeed=0) {return Lot(City,Place,RailSeed)+FVector2D(0.,-130.);}
+    inline FString PinLabel(FVector2D XY,int Index,int32 RailSeed=0) {
         const int City=ETRing::CityIn(ETNav::District(XY));
         if(City!=INDEX_NONE) {
-            for(int I:{0,1}) if(XY.Equals(Lot(City,I),1.)) return Get(City).Places[I].Name;
+            for(int I:{0,1}) if(XY.Equals(Lot(City,I,RailSeed),1.)) return Get(City).Places[I].Name;
             if(XY.Equals(ETRing::CityStation(City),1.)) return FString(ETRing::CityName(City))+TEXT(" station");
             const int Link=ETRing::Connection(City);
             if(Link!=INDEX_NONE&&XY.Equals(ETRing::Dock(Link,City<8?0:1),1.)) return ETRing::ServiceName(Link);

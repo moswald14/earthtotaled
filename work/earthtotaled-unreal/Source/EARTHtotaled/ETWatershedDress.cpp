@@ -1,5 +1,6 @@
 #include "ETGame.h"
 #include "ETWatershedRoad.h"
+#include "ETWatershedSettlement.h"
 #include "ETWake.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
@@ -70,11 +71,13 @@ namespace ETWatershed
             for(double Cross:{-3150.,3150.})Street(Town+Dir*Cross-Side*3100.,Town+Dir*Cross+Side*3100.,480.);
             const int SideOfRoad=Village==Mill?1:-1;
             Street(Town-Side*SideOfRoad*1650.,Plan.Road(Village==Mill?41500.:125000.),500.);
+            const int32 RailSeed=W.State->RailSeed();
+            const auto KeyLot=VillageLandmark(Plan,Village,RailSeed);
             for(int I=-2;I<=2;++I)for(int J:{-1,1}){
-                const double Setback=I==0?0.:160.*FMath::Sin(1.7*I+J+Plan.Exposure);
-                const auto P=Town+Dir*(I*1710.+Setback)+Side*(J*(2980.+Setback));
-                if(!Owns(P))continue;
-                const bool Landmark=I==0&&J==1;
+                const FIntPoint Lot(I,J);
+                const auto P=VillageParcel(Plan,Village,Lot);
+                if(!Owns(P)||!VillageParcelOpen(Plan,Village,Lot,RailSeed))continue;
+                const bool Landmark=Lot==KeyLot;
                 const TCHAR* Asset=Landmark?(Village==Mill?TEXT("SM_CityMillTower"):TEXT("SM_CityDockLoft")):
                     (I==-2||I==0)?TEXT("SM_CityTimberShed"):TEXT("SM_House");
                 const double Facing=Yaw+(J==1?-90.:90.);
@@ -83,8 +86,12 @@ namespace ETWatershed
                 const auto Door=P-Side*(J*560.);
                 if(auto* Loot=W.Item(FString::Printf(TEXT("watershed-%d-%d-%d"),int(Village),I,J),TEXT("loot"),TEXT("Search county stores"),At(Door,54)))R.Residents.Add(Loot);
             }
-            const auto Mark=Town+Dir*3650.+Side*360.;
-            Instance(Village==Mill?TEXT("SM_QuarterSawWheel"):TEXT("SM_QuarterQuayCrane"),TEXT("Rust"),At(Mark),FVector(.83),FRotator(0,Yaw,0),true);
+            for(int End:{1,-1}){
+                const auto Mark=Town+Dir*(End*3650.)+Side*360.;
+                if(ETRing::NearWatershedTrack(Mark,2000.,RailSeed))continue;
+                Instance(Village==Mill?TEXT("SM_QuarterSawWheel"):TEXT("SM_QuarterQuayCrane"),TEXT("Rust"),At(Mark),FVector(.83),FRotator(0,Yaw,0),true);
+                break;
+            }
         }
         // The dam runs across the old stream, with stepped buttresses and recessed spill gates.
         const auto Basin=Plan.Section(97500.);

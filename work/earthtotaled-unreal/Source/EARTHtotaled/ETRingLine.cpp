@@ -1,4 +1,5 @@
 #include "ETRingLine.h"
+#include "ETWatershedGrade.h"
 #include "ETGamepad.h"
 #include "ETGame.h"
 #include "ETRailDistricts.h"
@@ -64,31 +65,7 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
         Ground.Add(Zone->Height(P.X,P.Y));
     }
     if(RouteSeed<0) {
-        TArray<double> Support=Ground;
-        for(int I=0;I<Spans;++I){
-            const int Next=Straight?I+1:(I+1)%Spans;
-            for(double T:{.25,.5,.75}){
-                const auto XY=ETRing::Track(Service,(I+T)*Step,RouteSeed);
-                const double Crest=Zone->Height(XY.X,XY.Y)-160.;
-                Support[I]=FMath::Max(Support[I],Crest);Support[Next]=FMath::Max(Support[Next],Crest);
-            }
-        }
-        TArray<FVector> Stops;
-        for(int Station=0;Station<ETRing::StopCount(Service);++Station){
-            const auto XY=ETRing::Dock(Service,Station);
-            Stops.Emplace(XY,Zone->Height(XY.X,XY.Y)+320.);
-        }
-        for(int I=0;I<Samples;++I){
-            double Bed=Support[I];
-            for(int J=-12;J<=12;++J){const int K=Straight?FMath::Clamp(I+J,0,Samples-1):(I+J+Spans)%Spans;Bed=FMath::Max(Bed,Support[K]-FMath::Abs(J)*130.);}
-            double Elevation=Bed+520.;
-            const auto XY=ETRing::Track(Service,I*Step,RouteSeed);
-            for(const auto& Stop:Stops){
-                const double D=(XY-FVector2D(Stop)).Size();
-                if(D<10800.)Elevation=FMath::Lerp(Stop.Z,Elevation,FMath::SmoothStep(1150.,10800.,D));
-            }
-            Heights[I]=FMath::Max(Support[I]+320.,Elevation);
-        }
+        ETRing::SurveyElevations(*Zone,Service,RouteSeed,Ground,Heights);
     } else if(Straight) {
         // An express span keeps one grade between terminals, high enough for the tallest crossing.
         double Clearance=3600.;
@@ -111,11 +88,13 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
         const auto D=B-A;
         Rails.Emplace(D.Rotation(),(A+B)*.5,FVector((D.Size()+3.)/2200.,1,1));
         if(I%2==0) {
-            const double Top=A.Z-226,Scale=(Top-Ground[I]+72.)/898.;
+            const double Foot=RouteSeed<0?FMath::Min(Ground[I],A.Z-320.):Ground[I];
+            const double Top=A.Z-226,Scale=(Top-Foot+72.)/898.;
             Supports.Emplace(FRotator(0,D.Rotation().Yaw,0),FVector(A.X,A.Y,Top+101.*Scale),FVector(1,1,Scale));
         }
         if(Straight&&I==Spans-1) {
-            const double Top=B.Z-226,Scale=(Top-Ground.Last()+72.)/898.;
+            const double Foot=RouteSeed<0?FMath::Min(Ground.Last(),B.Z-320.):Ground.Last();
+            const double Top=B.Z-226,Scale=(Top-Foot+72.)/898.;
             Supports.Emplace(FRotator::ZeroRotator,FVector(B.X,B.Y,Top+101.*Scale),FVector(1,1,Scale));
         }
     }
