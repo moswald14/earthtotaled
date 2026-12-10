@@ -17,12 +17,28 @@ FVector2D ETRailDistrict::Lot(int City,int Place,int32 RailSeed)
     const FIntPoint Key(City,Place);if(const auto* Found=Lots.Find(Key))return *Found;
     // Stay on the same public sidewalk. The shop, salvage, map pin and door test share its address.
     const double Direction=Place?1.:-1.;
-    for(int Parcel=0;Parcel<4;++Parcel){
-        const auto At=Original+FVector2D(Direction*Parcel*6400.,0.);
-        if(!ETRing::NearWatershedTrack(At,2050.,RailSeed)){Lots.Add(Key,At);return At;}
+    auto Open=[&](FVector2D At){
+        const auto Entrance=At+FVector2D(0,Front(Get(City).Places[Place].Shell)+235.);
+        if(ETRing::NearWatershedTrack(At,2050.,RailSeed)||ETRing::NearWatershedTrack(Entrance,750.,RailSeed))return false;
+        // A platform's stair tower and street lift stand outside the track corridor.
+        for(int Service:{City/ETRing::Stops,ETRing::Connection(City)}){
+            if(Service==INDEX_NONE)continue;
+            const int Stop=ETRing::Shuttle(Service)?int(City>=ETRing::Stops):City%ETRing::Stops;
+            const auto Dock=ETRing::Dock(Service,Stop),Lobby=ETRing::LiftPoint(Service,Stop);
+            if(FVector2D::DistSquared(At,Dock)<FMath::Square(3250.)||
+               FVector2D::DistSquared(Entrance,Dock)<FMath::Square(2100.)||
+               FVector2D::DistSquared(At,Lobby)<FMath::Square(1550.))return false;
+        }
+        return true;
+    };
+    for(int Row:{0,-1,1})for(int Parcel=0;Parcel<4;++Parcel){
+        const auto At=Original+FVector2D(Direction*Parcel*6400.,Row*6400.);
+        if(Open(At)){Lots.Add(Key,At);return At;}
     }
-    const auto Back=Original+FVector2D(Direction*6400.,-6400.);
-    Lots.Add(Key,Back);return Back;
+    // All regional tracks are bounded. Extend the same street if its central blocks are fully occupied.
+    FVector2D Beyond=Original+FVector2D(Direction*25600.,0.);
+    while(!Open(Beyond))Beyond.X+=Direction*6400.;
+    Lots.Add(Key,Beyond);return Beyond;
 }
 
 void AETRegion::AddRailQuarter()
