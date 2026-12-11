@@ -68,6 +68,8 @@ public:
     bool ReplacesSurface(FIntPoint Patch) const;
     double SurfaceOpening(double X,double Y) const;
     bool IsOpen(FVector WorldPosition) const;
+    // Equipment supplies a world-space intake. Returned sealed bottles are removed once from a finite pocket.
+    int32 BottleAquifer(FVector Intake,double Reach);
     bool ExtractNear(FVector Anchor,int32& Iron,int32& Gold);
     static int32 Grade(double Depth) {return 1+FMath::Clamp(FMath::FloorToInt(Depth/1600.),0,7);}
     FString Survey(FVector Eye,FVector Forward) const;

@@ -106,12 +106,12 @@ void AETRingLine::TestRide(AETCharacter& P)
                 *P.Panel,*Home.InverseTransformPosition(P.GetActorLocation()).ToString()));return;
         }
         P.Interact();
-        if(!Phase.Docked||Phase.Stop!=0) {Finish(false,TEXT("Station failed to call the train"));return;}
+        if(Phase.Stop!=0||Phase.Seconds>12.01) {Finish(false,TEXT("Station failed to summon the train"));return;}
         P.GetController()->SetControlRotation(Home.GetRotation().RotateVector(FVector(550,-680,-130)).Rotation());
         Log(TEXT("Street lift and station wait reached the open train at Shelter 09"));Next(1);return;
     }
     if(Stage==1) {
-        if(Now-StageStart<1.4) return;
+        if(!Phase.Docked||Phase.Stop!=0||Now-StageStart<1.4) return;
         if(!StationPhoto) {FScreenshotRequest::RequestScreenshot(Folder/TEXT("station.png"),true,false);StationPhoto=true;}
         if(!P.GetCharacterMovement()->IsMovingOnGround()) return;
         P.AddMovementInput(-Across);

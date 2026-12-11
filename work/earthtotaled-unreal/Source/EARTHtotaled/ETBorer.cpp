@@ -26,6 +26,7 @@ void AETCharacter::ToggleBorer()
     if(Ride())return;
     FurrowStart.Reset();
     if(ETWake::BugPack(*this)){if(Borer){Borer=false;Firing=false;World->Say(TEXT("Living claws ready"));}else WakeBurrow();return;}
+    if(!World->State->OwnsBorer){World->Say(TEXT("Borer needed / take the Shelter survey or build one at a workbench for 4 scrap"));return;}
     StopBuilding();
     if(Borer) {EquipFrame(World->State->Weapon); return;}
     LampBeforeBorer=Flashlight->IsVisible();

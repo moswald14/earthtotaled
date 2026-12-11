@@ -40,7 +40,7 @@ namespace ETWatershed
         }
         if(!Left){
             S.WatershedWatch=2;W.Say(TEXT("Gate clear / reset the green breaker at the Shelter station lift"));
-            W.QueueWords(TEXT("Nora"),TEXT("Gate clear. Reset the breaker at the street lift. The west line is yours."));W.Save();
+            W.QueueWords(TEXT("Nora"),TEXT("Gate clear. Reset the breaker at the street lift and collect your water."));W.Save();
         }
     }
     bool RepairRail(AETWorld& W)
@@ -48,7 +48,7 @@ namespace ETWatershed
         auto& S=*W.State;if(S.WatershedWatch!=1&&S.WatershedWatch!=2)return false;
         if(S.WatershedWatch==1){W.Say(TEXT("Breaker offline / clear the three Drained at the south gate"));return true;}
         S.WatershedWatch=3;S.Water+=2;S.Gold+=12;
-        W.Say(TEXT("West Ring restored / +2 water, +12 wrappers / ride or follow Kit's trail"));
+        W.Say(TEXT("Station breaker restored / +2 water, +12 wrappers / ride or follow Kit's trail"));
         W.QueueWords(TEXT("Nora"),TEXT("There she goes. Cinder Quay is the next stop. The county road runs past the dry dam. Follow either when you're ready."));
         W.Sound(TEXT("Switch"),.65f);W.Save();return true;
     }

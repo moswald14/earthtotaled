@@ -12,7 +12,8 @@ expansion=json.loads((ROOT/'Content/Data/expansion.json').read_text())
 weapons=design['weapons']+expansion['weapons']
 check(len(design['weapons'])==6 and len(weapons)==10,'Original six indices retained, ten total weapons')
 supplies={s['id'] for s in expansion['items']}
-check(len(supplies)==11 and {'goldore','ironore'}<=supplies,'Nine scavenged supplies and two mineable ores')
+check(len(supplies)==13 and {'goldore','ironore','fieldbattery','ammocassette'}<=supplies,'Scavenged supplies, mineable ores and machine components')
+check(len(expansion['dropWeights'])==len(weapons) and all(w>=0 for w in expansion['dropWeights']) and sum(expansion['dropWeights'])>0,'Every gun frame has an adjustable nonnegative weight')
 for r in expansion['recipes']:
     check(all(k in supplies and n>0 for k,n in r['ingredients'].items()),'Recipe has obtainable ingredients: '+r['id'])
 for name,entries in expansion['lootTables'].items():

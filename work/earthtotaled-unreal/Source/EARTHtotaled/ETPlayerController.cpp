@@ -70,6 +70,12 @@ public:
         if(auto* PC=Owner.Get())PC->NoteInput(E.GetEffectingButton(),E.GetInputDeviceId());
         return false;
     }
+    virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication&,const FPointerEvent& E,const FPointerEvent*) override {
+        auto* PC=Owner.Get();auto* P=PC?Cast<AETCharacter>(PC->GetPawn()):nullptr;
+        if(!P||!P->IsTitleScreen()||P->Panel.StartsWith(TEXT("title-text")))return false;
+        if(auto* H=Cast<AETHUD>(PC->GetHUD())){H->TitleZoom(E.GetWheelDelta());PC->NoteInput(EKeys::MouseWheelAxis,E.GetInputDeviceId());return true;}
+        return false;
+    }
     virtual bool HandleMouseMoveEvent(FSlateApplication&,const FPointerEvent& E) override
     {
         if(E.GetCursorDelta().SizeSquared()>4.)
@@ -88,6 +94,7 @@ AETPlayerController::AETPlayerController()
 }
 
 void StartArchiveTrial();
+void ETStartLivingRun();
 
 void AETPlayerController::BeginPlay()
 {
@@ -97,7 +104,7 @@ void AETPlayerController::BeginPlay()
         ActiveGamepad=FInputDeviceId::CreateFromInternalId(FCString::Atoi(Pad));
         bUsingGamepad=true;LastDeviceChange=FPlatformTime::Seconds();
     }
-    StartArchiveTrial();
+    StartArchiveTrial();ETStartLivingRun();
     bool ValidLayout=GameplayLayout.Num()==UE_ARRAY_COUNT(PadKeys);
     for(int32 Action=0;ValidLayout&&Action<UE_ARRAY_COUNT(PadKeys);++Action)
         ValidLayout=GameplayLayout.Contains(Action);
@@ -302,6 +309,9 @@ void AETPlayerController::PadPressed(FKey Key)
     EnsureMenuFocus();
     if(P->Panel==TEXT("map")){MapButton(Key);return;}
     if(!P->Panel.IsEmpty()){
+        if(P->IsTitleScreen()&&(Key==EKeys::Gamepad_LeftTrigger||Key==EKeys::Gamepad_RightTrigger)){
+            if(auto* H=Cast<AETHUD>(GetHUD()))H->TitleZoom(Key==EKeys::Gamepad_RightTrigger?1.f:-1.f);return;
+        }
         if(Key==EKeys::Gamepad_Special_Right&&P->Panel==TEXT("title")&&P->InstalledChoice.IsEmpty()){
             if(auto* H=Cast<AETHUD>(GetHUD());H&&H->TitleUI.Slots.IsValidIndex(H->TitleUI.Selected-1)){
                 P->Action(H->TitleUI.Slots[H->TitleUI.Selected-1].Occupied?TEXT("title-continue"):TEXT("title-new"));
@@ -341,6 +351,7 @@ void AETPlayerController::PadPressed(FKey Key)
         if(P->Building||P->Borer)P->AimStart();
         else {const bool Previous=P->Aiming;P->AimStart();if(!bToggleGamepadAim)P->Aiming=true;else P->Aiming=!Previous;}
     }
+    else if(P->Scoped()&&P->Aiming&&(Key==EKeys::Gamepad_RightShoulder||Key==EKeys::Gamepad_LeftShoulder))P->CycleWeapon(Key==EKeys::Gamepad_RightShoulder?1:-1);
     else if(Key==EKeys::Gamepad_RightShoulder)P->TurnTool();
     else if(Key==EKeys::Gamepad_LeftShoulder)OpenUtilities();
     else if(Key==EKeys::Gamepad_Special_Left)P->Inventory();
@@ -406,13 +417,13 @@ void AETPlayerController::PlayerTick(float DeltaTime)
         else if(Held&(1u<<15))Direction=2;
         if(const int Step=NavigationRepeat.Step(Direction,Now))Navigate(Step);
         if(P->IsTitleScreen()&&(Look.X||Look.Y))if(auto* H=Cast<AETHUD>(GetHUD()))
-            H->TitleRotate(ETControllerMath::LookDegrees(Look.X,65,UIDelta),ETControllerMath::LookDegrees(Look.Y,45,UIDelta));
+            H->TitleRotate(ETControllerMath::LookDegrees(Look.X,65,UIDelta)/H->TitleUI.Zoom,ETControllerMath::LookDegrees(Look.Y,45,UIDelta)/H->TitleUI.Zoom);
         return;
     }
     NavigationRepeat.Reset();
     if(P->World->State->Health<=0||UGameplayStatics::IsGamePaused(this))return;
     // Vehicles retain these axes. Centering the active stick must release throttle and steering.
-    const bool PadDriving=bUsingGamepad&&P->Ride();
+    const bool PadDriving=bUsingGamepad&&(P->Ride()||P->Cycling());
     if(PadDriving||!FMath::IsNearlyZero(Move.Y))P->Forward(Move.Y);
     if(PadDriving||!FMath::IsNearlyZero(Move.X))P->Right(Move.X);
     if(!IsLookInputIgnored()&&(Look.X||Look.Y)){

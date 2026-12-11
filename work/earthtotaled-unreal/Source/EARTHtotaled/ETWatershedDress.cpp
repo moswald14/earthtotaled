@@ -1,5 +1,6 @@
 #include "ETGame.h"
 #include "ETWatershedRoad.h"
+#include "ETRouteSurface.h"
 #include "ETWatershedSettlement.h"
 #include "ETWake.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -54,7 +55,7 @@ namespace ETWatershed
             if(!Tile.ExpandBy(1600.).IsInsideOrOn((P+Q)*.5))continue;
             const auto A=RoadPoint(S),B=RoadPoint(S+600.);
             const bool Crossing=S>=90000.&&S<105000.;
-            Span(A,B,690,Crossing?95.:32.,Crossing?TEXT("Concrete"):TEXT("Asphalt"),true);
+            if(!Crossing)Span(A,B,690,32.,TEXT("Asphalt"),true);
             if(Crossing){
                 const auto Edge=FVector(FVector2D(B-A).GetSafeNormal().GetRotated(90.)*338.,0);
                 for(int Sign:{-1,1})Span(A+Sign*Edge+FVector(0,0,64),B+Sign*Edge+FVector(0,0,64),22,68,TEXT("Concrete"),true);
@@ -64,6 +65,7 @@ namespace ETWatershed
                 }
             }
         }
+        ETRouteSurface::Draw(R);
         // Short blocks share a central empty bell court. Doors and salvage face the streets.
         for(EPlace Village:{Mill,Ferry}){
             const auto Town=Plan.Place(Village);if(Tile.ComputeSquaredDistanceToPoint(Town)>6500.*6500.)continue;

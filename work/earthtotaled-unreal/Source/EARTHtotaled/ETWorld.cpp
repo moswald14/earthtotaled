@@ -1,4 +1,5 @@
 #include "ETWake.h"
+#include "ETTownPlacement.h"
 #include "ETGame.h"
 #include "ETLoading.h"
 #include "ETWatershedRoad.h"
@@ -139,6 +140,7 @@ void AETWorld::LoadDesign()
         State->HasArchiveLocation=true;
     }
     ETLoading::Stage(ETLoading::Geography);
+    ETNav::SetSettlementEdition(State->Seed,State->InfestedEdition);
     Watershed.Generate(State->WatershedEdition,State->Seed,State->ArchiveLatitude,State->ArchiveLongitude);
     ETWatershed::TieRoadEnds(Watershed,0.,CityCenter(160000.,-160000.).Z);
     PrepareLandscape();
@@ -215,22 +217,23 @@ FVector AETWorld::HouseAnchor(FIntPoint C,int32 Index) const
 }
 FVector AETWorld::CityCenter(double X,double Y) const
 {
-    // An unbounded lattice of districts, separated by roughly a kilometre of forest.
-    const double Spacing=ETNav::DistrictSpacing;
     const FIntPoint Cell=ETNav::District(FVector2D(X,Y));
-    return FVector(Cell.X*Spacing,Cell.Y*Spacing,Cell==FIntPoint::ZeroValue?0:RawHeight(Cell.X*Spacing,Cell.Y*Spacing,uint32(State->Seed)));
+    const auto P=ETNav::TownOrigin(Cell);
+    return FVector(P,Cell==FIntPoint::ZeroValue?0:RawHeight(P.X,P.Y,uint32(State->Seed)));
 }
 bool AETWorld::InCity(FVector P) const
 {
     const FVector2D XY(P);
-    const auto Center=FVector2D(ETNav::District(XY))*ETNav::DistrictSpacing;
-    return FVector2D::DistSquared(XY,Center)<FMath::Square(27000.)||ETCityscape::OnCivicGround(XY,State->Seed,State->RailSeed(),180.);
+    const auto Center=ETNav::TownOrigin(ETNav::District(XY));
+    const int Size=ETNav::TownSize(ETNav::District(XY));
+    return Size&&(FVector2D::DistSquared(XY,Center)<FMath::Square(7800.+6400.*Size)||ETCityscape::OnCivicGround(XY,State->Seed,State->RailSeed(),180.));
 }
 FString AETWorld::PlaceName(FVector P) const
 {
     auto C=CityCenter(P.X,P.Y); double D=FVector::Dist2D(P,C);
-    if(D<27000) {
-        const auto Cell=ETNav::District(FVector2D(C));
+    const auto Cell=ETNav::District(FVector2D(C));
+    const int Size=ETNav::TownSize(Cell);
+    if(Size && D<7800.+6400.*Size) {
         const int Site=ETConquest::Site(Cell);
         return Site>0?FString(ETConquest::Name(Site)).ToUpper()+TEXT("  /  ")+TownStatus(Cell):TownStatus(Cell);
     }
@@ -238,7 +241,7 @@ FString AETWorld::PlaceName(FVector P) const
         for(const auto& S:R->HighwaySites) if(S.InGrounds(FVector2D(P),1700.))
             return FString(S.Bug?TEXT("BUG / "):TEXT("SUPERTECH / "))+FString(S.Name()).ToUpper();
     if(Watershed.Active()) for(int I=0;I<ETWatershed::Count;++I) if(FVector2D::Distance(FVector2D(P),Watershed.Place(ETWatershed::EPlace(I)))<12500.)return ETWatershed::Name(ETWatershed::EPlace(I));
-    if(D<38000) return TEXT("THE OUTSKIRTS / ABANDONED HOMESTEADS");
+    if(Size && D<18500.+6500.*Size) return TEXT("THE OUTSKIRTS / ABANDONED HOMESTEADS");
     return TEXT("BLACKPINE FOREST / UNCHARTED WILDERNESS");
 }
 float AETWorld::Hour() const {return ETDay::Hour(State->ClockOffset+State->Elapsed);}
@@ -304,7 +307,7 @@ double AETWorld::Height(double X,double Y) const
     double T=FMath::Clamp((Distance-16000)/11000.0,0.0,1.0); T=T*T*(3-2*T);
     H*=T;
     const FVector City=CityCenter(X,Y); const double CD=FVector::Dist2D(FVector(X,Y,0),City);
-    if(City.Size2D()>1) {double Blend=FMath::Clamp((CD-28000)/8000.0,0.0,1.0); Blend=Blend*Blend*(3-2*Blend); H=FMath::Lerp(City.Z,H,Blend);}
+    if(City.Size2D()>1&&ETNav::TownSize(ETNav::District(FVector2D(City)))) {double Blend=FMath::Clamp((CD-28000)/8000.0,0.0,1.0); Blend=Blend*Blend*(3-2*Blend); H=FMath::Lerp(City.Z,H,Blend);}
     FIntPoint C(FMath::FloorToInt(X/RegionSize),FMath::FloorToInt(Y/RegionSize));
     // Both possible foundations and their feathered edges lie wholly inside their source tile.
     const double LocalX=X-C.X*RegionSize,LocalY=Y-C.Y*RegionSize;
@@ -363,6 +366,7 @@ AETItem* AETWorld::Item(const FString& Id,const FString& Kind,const FString& Lab
         FString Type=Kind==TEXT("loot")?(Amount==0?TEXT("pantry"):Amount==1?TEXT("medical"):Amount==2?TEXT("armory"):TEXT("tools")):Value;
         Asset=Type==TEXT("medical")?TEXT("SM_FieldKit"):Type==TEXT("armory")?TEXT("SM_WeaponCase"):Type==TEXT("tools")?TEXT("SM_Toolbox"):Type==TEXT("electronics")?TEXT("SM_ElectronicsCase"):TEXT("SM_PantryCase");
     }
+    if(Kind==TEXT("bicycle"))Asset=TEXT("SM_FieldBicycle");
     if(Kind==TEXT("weapon")) Asset=TEXT("SM_WeaponCase");
     if(const int Seed=ETLandfall::RelicSeed(Kind)) {Asset=FString::Printf(TEXT("SM_Weapon%d"),ETLandfall::FRoll(Seed).Frame);A->SetActorScale3D(FVector(1.4));}
     if(Kind==TEXT("siltcache")) Asset=TEXT("SM_Toolbox");
@@ -371,6 +375,7 @@ AETItem* AETWorld::Item(const FString& Id,const FString& Kind,const FString& Lab
     if(Kind==TEXT("allotment")||Kind==TEXT("runboard")||Kind==TEXT("survey")) Asset=TEXT("SM_Sign");
     // "gold" is the legacy saved drop kind; new and previously dropped currency are wrappers.
     if(Kind==TEXT("gold")) Asset=TEXT("SM_Wrappers");
+    else if(Kind==TEXT("reclamation-bell")) Asset=TEXT("SM_ReclamationBell");
     else if(Kind==TEXT("townboard")) Asset=TEXT("SM_Sign");
     else if(Kind==TEXT("medkit")) {Asset=TEXT("SM_FieldKit");A->SetActorScale3D(FVector(.38));}
     else if(Kind==TEXT("gunparts")||Kind==TEXT("scrap")||Kind.StartsWith(TEXT("mod."))) {Asset=TEXT("SM_ElectronicsCase");A->SetActorScale3D(FVector(.30));}
@@ -496,7 +501,7 @@ void AETWorld::Tick(float Delta)
     if(Ambience.Num()==3) {
         const float CityMix=InCity(Pos)?1.f:0.f, Night=IsNight()?1.f:0.f;
         const float Targets[]={.65f*(1-CityMix)*(1-Night),.7f*(1-CityMix)*Night,.7f*CityMix};
-        for(int32 I=0;I<3;++I) Ambience[I]->SetVolumeMultiplier(FMath::FInterpTo(Ambience[I]->VolumeMultiplier,Targets[I],Delta,.5f));
+        for(int32 I=0;I<3;++I) Ambience[I]->SetVolumeMultiplier(FMath::FInterpTo(Ambience[I]->VolumeMultiplier,Targets[I]*ETMix::Gain(ETMix::Environment),Delta,.5f));
     }
     SaveTime+=Delta; if(SaveTime>20) {Save(); SaveTime=0;}
 
@@ -675,16 +680,17 @@ bool AETRegion::AdvanceGenerate()
     } else if(Stage==3) {
     // City streets and buildings use world-space IDs: unloading never rerolls their loot.
     FVector City=W->CityCenter(Origin.X+16000,Origin.Y+16000);
-    if(City.Size2D()>1 && FVector::Dist2D(Origin+FVector(16000,16000,0),City)<52000) {
+    if(City.Size2D()>1 && ETNav::TownSize(ETNav::District(FVector2D(City))) && FVector::Dist2D(Origin+FVector(16000,16000,0),City)<52000) {
         auto Belongs=[&](FVector P) {return FMath::FloorToInt(P.X/AETWorld::RegionSize)==C.X && FMath::FloorToInt(P.Y/AETWorld::RegionSize)==C.Y;};
         const auto Cell=ETNav::District(FVector2D(City));
         const auto Plan=ETCityscape::Plan(Cell,W->State->Seed);
         const int RailCity=ETRing::CityIn(Cell);
         TArray<FVector2D,TInlineAllocator<2>> Shops;
         if(RailCity!=INDEX_NONE&&W->Watershed.Active())for(int I:{0,1})Shops.Add(ETRailDistrict::Lot(RailCity,I,W->State->RailSeed()));
-        for(int32 Y=-3;Y<=3;++Y) for(int32 X=-3;X<=3;++X) {
+        const int Blocks=ETNav::TownSize(Cell);
+        for(int32 Y=-Blocks;Y<=Blocks;++Y) for(int32 X=-Blocks;X<=Blocks;++X) {
             FVector P=City+FVector(X*6400,Y*6400,0); if(!Belongs(P)) continue;
-            const FString Prefix=FString::Printf(TEXT("city%d,%d-block%d,%d"),int32(City.X/160000),int32(City.Y/160000),X,Y);
+            const FString Prefix=FString::Printf(TEXT("city%d,%d-block%d,%d"),Cell.X,Cell.Y,X,Y);
             const bool Landmark=(X==-1&&Y==0)||(X==1&&Y==0)||(X==0&&Y==-1)||(X==0&&Y==1)||(X==2&&Y==2)||(RailCity!=INDEX_NONE&&X==0&&Y==-2);
             for(int32 Side=-1;Side<=1&&!Landmark;Side+=2) {
                 FVector B=P+FVector(Side*1600,0,0);
@@ -722,7 +728,7 @@ bool AETRegion::AdvanceGenerate()
         }
     }
     } else if(Stage==4) {
-    AddBearDen();
+    AddBearDen();AddRoamers();
     for(int32 I=0;I<5;++I)
     {
         FVector P=Origin+FVector(R.FRandRange(3000,29000),R.FRandRange(3000,29000),0);
@@ -738,7 +744,7 @@ bool AETRegion::AdvanceGenerate()
     {
         FVector P=Origin+FVector(R.FRandRange(1500,30000),R.FRandRange(1500,30000),0); if(P.Size2D()<20000||ETWake::Reserved(W->State->Wake,FVector2D(P))) continue; P.Z=W->Height(P.X,P.Y)+8;
         auto Trap=W->Item(FString::Printf(TEXT("r%d,%d-trap%d"),C.X,C.Y,I),TEXT("trap"),TEXT("Disarm rusted trap"),P); if(Trap) Residents.Add(Trap);
-    }    } else if(Stage==5) {AddDetails(); W->DrawDryBed(*this); BuildHighwaySites(); AddTownLandmarks(); AddRailQuarter();ETCityscape::BuildVenue(*this);ETCampaignField::AddApex(*this);ETWatershed::Dress(*this);}
+    }    } else if(Stage==5) {AddDetails(); W->DrawDryBed(*this); BuildHighwaySites(); AddTownLandmarks();AddCycles();AddIndustrialBay(); AddRailQuarter();ETCityscape::BuildVenue(*this);ETCampaignField::AddApex(*this);ETWatershed::Dress(*this);}
     ++Stage;
     if(Stage>=6) {
         for(auto A:Residents) if(IsValid(A)) A->SetOwner(this);

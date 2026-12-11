@@ -1,4 +1,5 @@
 #include "ETConquest.h"
+#include "ETSettlementMuster.h"
 #include "ETCityWorks.h"
 #include "ETRoadWatch.h"
 #include "ETGame.h"
@@ -335,11 +336,7 @@ namespace ETConquest
             const int Quota=W.TownPopulation(Here,Town.Wave);
             const int Id=C.MarchTo;
             StreetVolley(S,Quota,[&](int I){
-                FRandomStream R(W.SeedFor(Here,9830+I+Town.Wave*17));
-                const double X=I%2?3200.:-3200.;
-                const double Y=I<4?R.FRandRange(3500.f,6600.f):R.FRandRange(-5000.f,3200.f);
-                const FVector2D Grid=FVector2D(Here)*ETNav::DistrictSpacing;
-                return Town.Wave?FVector(Objective(Id)+FVector2D(X,Y*.45),0):FVector(Grid+FVector2D(X+R.FRandRange(-200.f,200.f),Y),0);
+                return ETMuster::Position(W,Here,Town.Wave,I);
             });
             if(Secure(W,Id))HonorReclaimed(W);
         }
@@ -417,7 +414,7 @@ namespace ETConquest
         const int Secured=MusterSize(S,Id);
         const int Required=Id==Apex?MaxDefenders:Id>=WestCenter?11:Id>=8?7:3;
         const int Resistance=Secured<=4?2+Secured:6+(Secured-4)/2;
-        return FMath::Max(Required,FMath::Clamp(Resistance,3,MaxDefenders-1));
+        return FMath::Min(MaxDefenders,FMath::Max(Required,FMath::Clamp(Resistance,3,MaxDefenders-1))+(S.InfestedEdition?2+S.RegionThreat():0));
     }
     int WalkerProtection(const UETSave& S,int Id)
     {

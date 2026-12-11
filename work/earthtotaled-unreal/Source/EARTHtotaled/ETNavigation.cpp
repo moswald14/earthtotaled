@@ -1,17 +1,61 @@
 #include "ETNavigation.h"
+#include "ETTownPlacement.h"
 #include "ETConquest.h"
 #include "ETRailDistricts.h"
 #include "ETTerrainMath.h"
+#include "ETField.h"
 
 namespace ETNav
 {
+    static int GeographySeed=0;
+    static TMap<FIntPoint,FVector2D> Towns;
+    static TMap<FIntPoint,int> TownSizes;
+    void SetSettlementEdition(int Seed,int Edition){GeographySeed=Edition?Seed:0;Towns.Reset();TownSizes.Reset();}
+    int TownSize(FIntPoint Cell){
+        if(!GeographySeed)return 3;
+        if(const int* Size=TownSizes.Find(Cell))return *Size;
+        if(TownSizes.Num()>1024)TownSizes.Reset();
+        if(ETConquest::Site(Cell)!=INDEX_NONE||ETRing::CityIn(Cell)!=INDEX_NONE||FMath::Abs(Cell.X)+FMath::Abs(Cell.Y)<=1){TownSizes.Add(Cell,3);return 3;}
+        const auto H=ETMath::Mix(GetTypeHash(Cell)^uint32(GeographySeed));
+        // One continuous east-west supply corridor in every third row keeps remote valleys reachable.
+        return TownSizes.Add(Cell,Cell.Y%3&&H%6<2?0:1+int((H>>9)%3));
+    }
+    FIntPoint NearestTown(FVector2D Position){
+        const auto Home=District(Position);if(!GeographySeed)return Home;
+        auto Best=Home;double D=MAX_dbl;
+        for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
+            const auto C=Home+FIntPoint(X,Y);if(!TownSize(C))continue;
+            const auto Dist=FVector2D::DistSquared(Position,TownOrigin(C));
+            if(Dist<D){D=Dist;Best=C;}
+        }
+        return Best;
+    }
+    FVector2D TownOrigin(FIntPoint Cell){
+        const FVector2D Base=FVector2D(Cell)*DistrictSpacing;
+        if(!GeographySeed)return Base;
+        if(const auto* Known=Towns.Find(Cell))return *Known;
+        FVector2D Best=Base;
+        if(ETConquest::Site(Cell)==INDEX_NONE&&ETRing::CityIn(Cell)==INDEX_NONE&&FMath::Abs(Cell.X)+FMath::Abs(Cell.Y)>1){
+            FRandomStream R(HashCombineFast(GetTypeHash(Cell),GeographySeed));double BestScore=MAX_dbl;
+            for(int I=0;I<14;++I){
+                const auto P=Base+FVector2D(R.FRandRange(-34500,34500),R.FRandRange(-34500,34500));
+                double Stream,Lake;ETField::Basin(P,GeographySeed,Stream,Lake,true);
+                const double Shelf=FMath::Min(FMath::Abs(Stream-4400.),FMath::Abs(Lake-1.35)*9200.);
+                const double Junction=FMath::Min(FMath::Abs(P.X-Base.X),FMath::Abs(P.Y-Base.Y));
+                const double Score=Shelf+.19*Junction;
+                if(Score<BestScore){BestScore=Score;Best=P;}
+            }
+        }
+        if(Towns.Num()>512)Towns.Reset();
+        Towns.Add(Cell,Best);return Best;
+    }
     FIntPoint District(FVector2D P)
     {
         return {FMath::FloorToInt32(P.X/DistrictSpacing+.5),FMath::FloorToInt32(P.Y/DistrictSpacing+.5)};
     }
     FVector2D Refuge(FIntPoint C)
     {
-        return FVector2D(C.X*DistrictSpacing,C.Y*DistrictSpacing)+(C==FIntPoint::ZeroValue?FVector2D(0,-1500):FVector2D(0,5660));
+        return TownOrigin(C)+(C==FIntPoint::ZeroValue?FVector2D(0,-1500):FVector2D(0,5660));
     }
     const TCHAR* RefugeName(FIntPoint C) {
         const int SiteId=ETConquest::Site(C);
@@ -73,9 +117,10 @@ namespace ETNav
         for(int Y=From.Y-1;Y<=To.Y;++Y) for(int X=From.X-1;X<=To.X;++X) {
             const FIntPoint Cell(X,Y); const bool Home=Cell==FIntPoint::ZeroValue;
             const int RailCity=ETRing::CityIn(Cell);
-            const FVector2D C(X*DistrictSpacing,Y*DistrictSpacing);
-            if(Area.Intersect(FBox2D(C-FVector2D(25000),C+FVector2D(25000)))) {
-                for(int I=Home?-1:-3;I<=(Home?1:3);++I) {
+            const FVector2D C=TownOrigin(Cell);
+            const int Size=TownSize(Cell);
+            if(Size&&Area.Intersect(FBox2D(C-FVector2D(25000),C+FVector2D(25000)))) {
+                for(int I=Home?-1:-Size;I<=(Home?1:Size);++I) {
                     const double Row=Home?2600+I*7000:-1700+I*6400,Col=Home?2600+I*7000:3200+I*6400;
                     const double Edge=Home?16000.:22400.;
                     const auto RowName=!Home&&I==-1&&RailCity!=INDEX_NONE?ETRailDistrict::Street(RailCity).Name:Home?HomeSt[I+1]:Streets[I+3];
@@ -83,7 +128,7 @@ namespace ETNav
                     Add(C+FVector2D(Col,Home?-Edge:-20900.),C+FVector2D(Col,Home?Edge:23900.),Home?HomeAv[I+1]:Avenues[I+3],Home?600:800,false);
                 }
             }
-            if(!Home&&Area.Intersect(FBox2D(C+FVector2D(2200,9900),C+FVector2D(26900,28400)))) {
+            if(Size==3&&!Home&&Area.Intersect(FBox2D(C+FVector2D(2200,9900),C+FVector2D(26900,28400)))) {
                 // Foundry Crescent skirts the old yards and joins two open ends of the street grid.
                 auto Previous=C+FVector2D(3200,23900);
                 for(const FVector2D Bend:{FVector2D(3200,24750),{3750,26050},{5200,26900},{9600,27400},
@@ -91,6 +136,10 @@ namespace ETNav
                     const auto Next=C+Bend; Add(Previous,Next,TEXT("Foundry Crescent"),720,false,true); Previous=Next;
                 }
                 Add(C+FVector2D(9600,23900),C+FVector2D(9600,27400),TEXT("Quayside Lane"),540,false,true);
+            }
+            if(!Size){
+                Add(C+FVector2D(-22400,-1700),C+FVector2D(22400,-1700),TEXT("H7 / old junction"),1860,true);
+                Add(C+FVector2D(3200,-20900),C+FVector2D(3200,23900),TEXT("H2 / old junction"),1860,true);
             }
             // Join the actual ends of the municipal streets. Bends occur outside both city grids.
             for(int Axis=0;Axis<2;++Axis) {
@@ -102,7 +151,9 @@ namespace ETNav
                 const double First=Home?2600.:East?-1700.:3200.;
                 const double Last=NextHome?2600.:East?-1700.:3200.;
                 const TCHAR* Name=East?TEXT("H7 / Blackpine Highway"):TEXT("H2 / Relay Highway");
-                const auto A=Point(Out,First),B=Point(51000,First),D=Point(109000,Last),E=Point(In,Last);
+                const FVector2D Old=FVector2D(Cell)*DistrictSpacing,Next=FVector2D(Cell+(East?FIntPoint(1,0):FIntPoint(0,1)))*DistrictSpacing;
+                const auto A=Point(Out,First),B=Point(51000,First)+(Old-C),D=Point(109000,Last)+(Old-C);
+                const auto E=Point(In,Last)+(Old-C)+(TownOrigin(Cell+(East?FIntPoint(1,0):FIntPoint(0,1)))-Next);
                 Add(A,B,Name,1860,true); Add(B,D,Name,1860,true); Add(D,E,Name,1860,true);
             }
         }

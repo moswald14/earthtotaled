@@ -129,6 +129,7 @@ void AETHUD::FieldButtons(AETCharacter& P,float X,float Y,float Width){
     const auto& S=*P.World->State;int N=0;const float W=FMath::Min(310.f,(Width-24)/3);
     auto Add=[&](const TCHAR* Id,const FString& Title){const int Slot=N++;Button(Id,Title,X+(Slot%3)*(W+10),Y+(Slot/3)*42,W);};
     if(P.Panel==TEXT("music")){
+        Add(TEXT("field-mixer"),TEXT("Audio mixer / eight channels"));
         Add(TEXT("field-mute"),S.MusicMuted?TEXT("Enable music"):TEXT("Mute music"));
         Add(TEXT("field-volume-down"),TEXT("Volume -10%"));Add(TEXT("field-volume-up"),TEXT("Volume +10%"));
         if(P.World->Music.IsValidIndex(5)&&P.World->Music[3]->Sound)Add(TEXT("field-source"),S.JazzSource?TEXT("Use world score"):TEXT("Tune to Doodle Jazz"));

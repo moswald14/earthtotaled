@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ETMix.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
@@ -125,6 +126,8 @@ USTRUCT()
 struct FETTown {
     GENERATED_BODY()
     UPROPERTY() bool Claimed=false;
+    UPROPERTY() int32 InfestationSize=0;
+    UPROPERTY() float BellUntil=0;
     UPROPERTY() int32 Wave=0;
     UPROPERTY() int32 Dead=0;
     UPROPERTY() int32 Treasury=0;
@@ -149,6 +152,16 @@ public:
     // Absent in older slots. Their harvest IDs, mine coordinates and rail geometry use the original layout.
     UPROPERTY() bool NaturalWorld=false;
     void SeedNewWorld(bool RepeatableTest=false,int32 PreviousSeed=0);
+    UPROPERTY() int32 InfestedEdition=0;
+    UPROPERTY() bool OwnsBorer=true;
+    UPROPERTY() bool OwnsJet=true;
+    UPROPERTY() FString MountedCycle;
+    UPROPERTY() TMap<FString,FVector> ParkedCycles;
+    UPROPERTY() float CycleHeading=0;
+    UPROPERTY() float CycleMetres=0;
+    UPROPERTY() float RunMetres=0;
+    UPROPERTY() float Exertion=100;
+    int RegionThreat() const;
     UPROPERTY() int32 WatershedEdition=0;
     UPROPERTY() int32 WatershedWatch=0;
     UPROPERTY() TMap<FIntVector,int32> RockFractures;
@@ -391,6 +404,9 @@ public:
     void AddRailQuarter();
     bool DeerMeadow(int Group,FVector& Center) const;
     void AddDeerHerd(int Group);
+    void AddRoamers();
+    void AddCycles();
+    void AddIndustrialBay();
     bool BearDen(FVector& Site) const;
     void PrepareClearings();
     bool InFloraClearing(FVector2D XY,double Margin=0.) const;
@@ -536,6 +552,7 @@ public:
     void TickReclamationPhoto(AETCharacter* Player);
     FString PhotoScene; int PhotoStage=0; double PhotoTime=0;
     void RunReclamationChecks(AETCharacter* Player,TFunctionRef<void(bool,const FString&)> Check);
+    void RingTownBell(FIntPoint Cell);
     void TickTowns(AETCharacter* Player,float Delta);
     void TickCityBattle(AETCharacter* Player,float Delta);
     TArray<TWeakObjectPtr<AETCitySoldier>> WatchSoldiers;
@@ -586,9 +603,11 @@ public:
     double RegionDistance(FIntPoint Coord, FVector Position) const;
     void UpdateVisibility(FVector Position);
     void Sound(const FString& Name, float Volume=.5f, float Pitch=1.f);
+    void SpatialSound(const FString& Name,FVector At,float Volume=.55f,float Pitch=1.f,float Reach=6000.f);
     void ImpactSound(FVector Position,bool Metal,bool FirstPerson);
     UAudioComponent* EnemyAlert(AETAgent& Agent,bool AgainstPlayer);
     UPROPERTY() USoundAttenuation* AlertAttenuation=nullptr;
+    UPROPERTY() TMap<int32,USoundAttenuation*> SpatialRanges;
     UPROPERTY() USoundAttenuation* ImpactAttenuation=nullptr;
     void Loot(AETCharacter* Player, const FString& Id, const FString& Table);
     FVector CityCenter(double X, double Y) const;
@@ -637,6 +656,8 @@ public:
     double AudioLastTick=0;
     UPROPERTY() TArray<AActor*> StoryActors;
     TArray<FETWeapon> Weapons;
+    TArray<float> GunDropWeights;
+    int FindDroppedGun(FRandomStream& Random,const AETAgent& Victim) const;
     TArray<FETSupply> Supplies;
     TArray<FETRecipe> Recipes;
     TMap<FString,TArray<FETLootEntry>> LootTables;
@@ -898,6 +919,13 @@ public:
     void PlayInstalledGame();
     void Weapon1(); void Weapon2(); void Weapon3(); void Weapon4(); void Weapon5(); void Weapon6();
     void Weapon7(); void Weapon8(); void Weapon9(); void Weapon10();
+    UPROPERTY() UStaticMeshComponent* CycleFrame=nullptr;
+    bool StaminaRecovery=false;
+    bool Cycling() const;
+    void ChangeCycle(AETItem* Parked);
+    void TickActivity(float Seconds);
+    int ScopeStep=0;
+    bool Scoped() const;
     void NextWeapon(); void PreviousWeapon(); void CycleWeapon(int32 Direction);
     void Inventory(); void UseSupply(const FString& Id); void Craft(const FString& Id);
     void Shoot(); void ClosePanel(); void OpenPanel(const FString& Kind, const FString& Title, const FString& Body);
@@ -928,6 +956,7 @@ public:
     bool DrawTitleScreen(AETCharacter* Player);
     bool HandleTitleAction(AETCharacter& Player,const FString& Id);
     void RefreshTitleSlots(AETCharacter& Player);
+    void TitleZoom(float Steps);
     void TitleRotate(float Yaw,float Pitch);
     void TitleSelectAdjacent(int32 Direction);
     void TitleSelectCenter();

@@ -95,6 +95,10 @@ void AETHUD::RefreshTitleSlots(AETCharacter& P)
     }
     UI.Selected=FMath::Clamp(P.SelectedSlot,1,10);UI.Page=(UI.Selected-1)/5;UI.Loaded=true;
 }
+void AETHUD::TitleZoom(float Steps){
+    auto* P=Cast<AETCharacter>(GetOwningPawn());if(!P||!P->IsTitleScreen())return;
+    auto& UI=TitleUI;UI.Zoom=FMath::Clamp(UI.Zoom*FMath::Pow(1.28f,Steps),1.f,4.f);UI.Rotate=false;UI.HasTarget=false;
+}
 void AETHUD::TitleRotate(float Yaw,float Pitch)
 {
     auto* P=Cast<AETCharacter>(GetOwningPawn());if(!P||!P->IsTitleScreen()) return;
@@ -118,7 +122,8 @@ void AETHUD::TitleSelectCenter()
 }
 bool AETHUD::TitlePointer(FVector2D Pixel,bool Place)
 {
-    auto& UI=TitleUI;const double Radius=UI.GlobeSize*ETTitle::GlobeRadius;
+    auto& UI=TitleUI;const double Radius=UI.GlobeSize*ETTitle::GlobeRadius*UI.Zoom;
+    if(!FBox2D(UI.GlobeOrigin,UI.GlobeOrigin+FVector2D(UI.GlobeSize)).IsInsideOrOn(Pixel))return false;
     const FVector2D Center=UI.GlobeOrigin+FVector2D(UI.GlobeSize*.5f,UI.GlobeSize*.5f);
     ETTitle::Geo Location;
     if(!ETTitle::Unproject((Pixel.X-Center.X)/Radius,(Center.Y-Pixel.Y)/Radius,UI.Camera,Location)) return false;
@@ -305,7 +310,7 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
     const double Now=FPlatformTime::Seconds();
     const float Delta=UI.LastFrame>0?float(FMath::Clamp(Now-UI.LastFrame,0.,.1)):0;
     UI.LastFrame=Now;
-    const float TargetVolume=UI.MusicMuted?0:float(UI.Volume)*.01f;
+    const float TargetVolume=UI.MusicMuted?0:float(UI.Volume)*.01f*ETMix::Gain(ETMix::Music);
     if(TitleMusic) {
         if(!UI.MusicActive) {TitleMusic->SetVolumeMultiplier(TargetVolume);TitleMusic->FadeIn(3.f,1.f);UI.MusicActive=true;}
         TitleMusic->SetVolumeMultiplier(FMath::FInterpTo(TitleMusic->VolumeMultiplier,TargetVolume,Delta,2.f));
@@ -354,7 +359,8 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
 
     UI.GlobeSize=558*Scale;UI.GlobeOrigin={OX+632*Scale,OY+137*Scale};
     const FVector2D GlobeCenter=UI.GlobeOrigin+FVector2D(UI.GlobeSize*.5f,UI.GlobeSize*.5f);
-    const float Radius=UI.GlobeSize*ETTitle::GlobeRadius;
+    const float Radius=UI.GlobeSize*ETTitle::GlobeRadius*UI.Zoom;
+    const FBox2D VisibleGlobe(UI.GlobeOrigin,UI.GlobeOrigin+FVector2D(UI.GlobeSize));
     Circle(GlobeCenter,UI.GlobeSize*.49f,Muted*.33f);
     Circle(GlobeCenter,UI.GlobeSize*.515f,Muted*.16f);
     if(TitleGlobe) {
@@ -362,16 +368,25 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
         TitleGlobe->SetScalarParameterValue(TEXT("CenterLatitude"),float(UI.Camera.Lat));
         TitleGlobe->SetScalarParameterValue(TEXT("AnimationTime"),float(UI.AnimationTime));
         TitleGlobe->SetScalarParameterValue(TEXT("AnimateConflict"),UI.ReduceMotion?0.f:1.f);
-        DrawMaterial(TitleGlobe,UI.GlobeOrigin.X,UI.GlobeOrigin.Y,UI.GlobeSize,UI.GlobeSize,0,0,1,1);
+        DrawMaterial(TitleGlobe,UI.GlobeOrigin.X,UI.GlobeOrigin.Y,UI.GlobeSize,UI.GlobeSize,.5f-.5f/UI.Zoom,.5f-.5f/UI.Zoom,1.f/UI.Zoom,1.f/UI.Zoom);
     } else {
         Circle(GlobeCenter,Radius,Muted,2*Scale);
         Label(TEXT("Title artwork is not installed."),730,420,Ink,1.f);
+    }
+    static const FLinearColor ThreatColors[]={{.25f,.83f,.62f},{.95f,.67f,.21f},{.92f,.28f,.19f}};
+    if(P->Panel==TEXT("title-new")){
+        for(int Lat=-72;Lat<=72;Lat+=9)for(int Lon=-180;Lon<180;Lon+=12){
+            const ETTitle::Geo Site{double(Lat),double(Lon)};const auto A=ETTitle::Project(Site,UI.Camera);
+            const FVector2D Dot(GlobeCenter.X+Radius*A.X,GlobeCenter.Y-Radius*A.Y);
+            if(A.Depth>.12&&VisibleGlobe.IsInsideOrOn(Dot))DrawRect(ThreatColors[ETTitle::Threat(Site)].CopyWithNewOpacity(.68f),Dot.X,Dot.Y,3*Scale,3*Scale);
+        }
     }
     const bool Archive=P->Panel==TEXT("title")||P->Panel==TEXT("slots");
     for(const auto& Slot:UI.Slots) {
         if(!Slot.Occupied) continue;
         const auto At=ETTitle::Project(Slot.Location,UI.Camera);if(At.Depth<=.13) continue;
         const FVector2D Pixel(GlobeCenter.X+Radius*At.X,GlobeCenter.Y-Radius*At.Y);
+        if(!VisibleGlobe.IsInsideOrOn(Pixel))continue;
         const bool Active=Slot.Number==UI.Selected;
         DrawRect(PanelColor,Pixel.X-13*Scale,Pixel.Y-13*Scale,26*Scale,26*Scale);
         Circle(Pixel,14*Scale,Active?FLinearColor(.61f,.98f,.80f):Teal,Active?3*Scale:Scale);
@@ -382,7 +397,7 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
     }
     if(P->Panel==TEXT("title-new")) {
         const auto At=ETTitle::Project(UI.DraftLocation,UI.Camera);
-        if(At.Depth>0) Circle({GlobeCenter.X+Radius*At.X,GlobeCenter.Y-Radius*At.Y},10*Scale,FLinearColor(.96f,.70f,.31f),2*Scale);
+        if(At.Depth>0&&VisibleGlobe.IsInsideOrOn({GlobeCenter.X+Radius*At.X,GlobeCenter.Y-Radius*At.Y})) Circle({GlobeCenter.X+Radius*At.X,GlobeCenter.Y-Radius*At.Y},10*Scale,FLinearColor(.96f,.70f,.31f),2*Scale);
         DrawLine(GlobeCenter.X-8*Scale,GlobeCenter.Y,GlobeCenter.X+8*Scale,GlobeCenter.Y,Teal,Scale);
         DrawLine(GlobeCenter.X,GlobeCenter.Y-8*Scale,GlobeCenter.X,GlobeCenter.Y+8*Scale,Teal,Scale);
     }
@@ -391,6 +406,9 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
     Label(P->Panel==TEXT("title-new")?Fit(UI.DraftName,440,1.25f):Selected?Fit(Selected->Name,440,1.25f):TEXT("Select a world"),603,712,Ink,1.25f);
     const ETTitle::Geo DetailLocation=P->Panel==TEXT("title-new")?UI.DraftLocation:Selected?Selected->Location:UI.Camera;
     Label(Coordinate(DetailLocation),603,737,Teal,.82f);
+    const int Threat=ETTitle::Threat(DetailLocation);
+    const TCHAR* ThreatNames[]={TEXT("Low"),TEXT("Contested"),TEXT("Severe")};
+    Label(FString::Printf(TEXT("%s threat   /   %.1fx   Wheel or LT/RT"),ThreatNames[Threat],UI.Zoom),838,737,ThreatColors[Threat],.80f);
 
     Label(TEXT("SUPERTECH"),635,680,FLinearColor(.22f,.62f,.91f),.8f);
     Label(TEXT("BUG HIVES"),765,680,FLinearColor(.83f,.37f,.14f),.8f);
@@ -530,7 +548,7 @@ bool AETHUD::DrawTitleScreen(AETCharacter* P)
         if(Held&&!UI.PointerDown&&TitlePointer(Pointer,false)) {UI.Dragging=true;UI.PointerMoved=false;UI.PointerOrigin=UI.PointerLast=Pointer;}
         if(Held&&UI.Dragging) {
             if(FVector2D::Distance(Pointer,UI.PointerOrigin)>4*Scale)UI.PointerMoved=true;
-            if(UI.PointerMoved) {const auto Move=Pointer-UI.PointerLast;TitleRotate(-Move.X/Scale*.32f,Move.Y/Scale*.27f);}
+            if(UI.PointerMoved) {const auto Move=Pointer-UI.PointerLast;TitleRotate(-Move.X/(Scale*UI.Zoom)*.32f,Move.Y/(Scale*UI.Zoom)*.27f);}
             UI.PointerLast=Pointer;
         }
         if(!Held&&UI.PointerDown&&UI.Dragging) {

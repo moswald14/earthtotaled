@@ -44,6 +44,11 @@ AETRingLine::AETRingLine()
         H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     }
     Piers->SetCollisionProfileName(TEXT("BlockAll"));
+    Walkway=CreateDefaultSubobject<UHierarchicalInstancedStaticMeshComponent>(TEXT("Walkable track bed"));
+    Walkway->SetupAttachment(Anchor);
+    Walkway->SetMobility(EComponentMobility::Static);
+    Walkway->SetCollisionProfileName(TEXT("BlockAll"));
+    Walkway->CanCharacterStepUpOn=ECB_Yes;
 }
 
 void AETRingLine::Initialize(AETWorld* World,int Line)
@@ -81,12 +86,13 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
             Heights[I]=Bed+3600.;
         }
     }
-    TArray<FTransform> Rails,Supports;
+    TArray<FTransform> Rails,Supports,Beds;
     Rails.Reserve(Spans); Supports.Reserve(Spans/2+1);
     for(int I=0;I<Spans;++I) {
         const auto A=RoutePoint(I*Step),B=RoutePoint((I+1)*Step);
         const auto D=B-A;
         Rails.Emplace(D.Rotation(),(A+B)*.5,FVector((D.Size()+3.)/2200.,1,1));
+        Beds.Emplace(D.Rotation(),(A+B)*.5-FVector(0,0,138),FVector((D.Size()+10.)/100.,3.14,.25));
         if(I%2==0) {
             const double Foot=RouteSeed<0?FMath::Min(Ground[I],A.Z-320.):Ground[I];
             const double Top=A.Z-226,Scale=(Top-Foot+72.)/898.;
@@ -98,6 +104,9 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
             Supports.Emplace(FRotator::ZeroRotator,FVector(B.X,B.Y,Top+101.*Scale),FVector(1,1,Scale));
         }
     }
+    Walkway->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+    Walkway->SetMaterial(0,Zone->Material(TEXT("DarkMetal")));
+    Walkway->AddInstances(Beds,false,false,false);
     Guide->AddInstances(Rails,false,false,false);
     Piers->AddInstances(Supports,false,false,false);
     auto* StationMesh=RailMesh(TEXT("Station"));
@@ -107,7 +116,9 @@ void AETRingLine::Initialize(AETWorld* World,int Line)
         Building->SetupAttachment(GetRootComponent());
         Building->SetMobility(EComponentMobility::Static);
         Building->SetRelativeTransform(Pose);
-        Building->SetStaticMesh(StationMesh);
+        const bool LowPlatform=Pose.GetScale3D().Z<.5;
+        if(!LowPlatform)Building->SetStaticMesh(StationMesh);
+        BuildAccess(I,Pose,LowPlatform);
         Building->SetCollisionProfileName(TEXT("BlockAll"));
         Building->RegisterComponent();
         auto* Sign=NewObject<UTextRenderComponent>(this);
@@ -150,8 +161,9 @@ void AETRingLine::MatchViewDistance(int Metres)
     const int Far=Metres*100;
     Guide->SetCullDistances(Far*85/100,Far);
     Piers->SetCullDistances(Far*85/100,Far);
+    Walkway->SetCullDistances(Far*85/100,Far);
     TInlineComponentArray<UStaticMeshComponent*> Meshes(this);
-    for(auto* Mesh:Meshes) if(Mesh!=Guide&&Mesh!=Piers) Mesh->SetCullDistance(Far);
+    for(auto* Mesh:Meshes) if(Mesh!=Guide&&Mesh!=Piers&&Mesh!=Walkway) Mesh->SetCullDistance(Far);
 }
 
 FVector AETRingLine::RoutePoint(double Angle) const
@@ -194,9 +206,10 @@ void AETRingLine::Tick(float Delta)
     Super::Tick(Delta);
     if(!Zone||!Zone->State||Delta<=0) return;
     double& Time=Clock();
-    if(Service==ETRing::West&&(Zone->State->WatershedWatch==1||Zone->State->WatershedWatch==2)){if(Time!=0){Time=0;PositionCar(Time);}return;}
+    const FVector Previous=Deck->GetComponentLocation();
     Time=FMath::Fmod(Time+Delta,ETRing::Period(Service));
     PositionCar(Time,Delta);
+    UpdateWarnings(Previous,Delta);
 }
 double& AETRingLine::Clock() const
 {
@@ -267,8 +280,7 @@ FString AETRingLine::Prompt(const AETCharacter& P) const
     bool Street=false; const int I=BoardingArea(P,Street);
     if(I==INDEX_NONE) return {};
     const FString Use=ETGamepad::Hint(P,TEXT("[E]"),TEXT("[X]"));
-    if(Service==ETRing::West&&I==0&&Zone->State->WatershedWatch==2)return Use+TEXT(" Reset West Ring breaker");
-    if(Service==ETRing::West&&I==0&&Zone->State->WatershedWatch==1)return TEXT("West Ring offline / clear the south gate");
+    if(Street&&Service==ETRing::West&&I==0&&Zone->State->WatershedWatch==2)return Use+TEXT(" Reset West Ring breaker");
     if(Street) {
         const int City=ETRing::CityAt(Service,I),Link=ETRing::Connection(City);
         if(Link!=INDEX_NONE) {
@@ -281,14 +293,14 @@ FString AETRingLine::Prompt(const AETCharacter& P) const
     if(Platform(I).InverseTransformPosition(P.GetActorLocation()).Y>=735) return FString::Printf(TEXT("%s Street exit  /  %s"),*Use,ETRailDistrict::Get(ETRing::CityAt(Service,I)).Yard);
     if(Phase.Docked&&Phase.Stop==I) return FString::Printf(TEXT("%s docked  /  %s across the yellow edge  /  street lift at rear"),Line,*ETGamepad::Hint(P,TEXT("Space"),TEXT("A")));
     const double ETA=FMath::Fmod(ETRing::DockTime(Service,I)-Clock()+ETRing::Period(Service),ETRing::Period(Service));
-    return FString::Printf(TEXT("%s Wait for %s  /  arrives in %ds  /  street lift at rear"),*Use,Line,FMath::CeilToInt(ETA));
+    return FString::Printf(TEXT("%s Summon %s  /  scheduled in %ds  /  street lift at rear"),*Use,Line,FMath::CeilToInt(ETA));
 }
 bool AETRingLine::UseStation(AETCharacter& P)
 {
     if(Riding(P)) return false;
     bool Street=false; const int I=BoardingArea(P,Street);
     if(I==INDEX_NONE) return false;
-    if(Service==ETRing::West&&I==0&&ETWatershed::RepairRail(*Zone))return true;
+    if(Street&&Service==ETRing::West&&I==0&&Zone->State->WatershedWatch==2&&ETWatershed::RepairRail(*Zone))return true;
     if(Street) {
         const FVector Top=Platform(I).TransformPosition(FVector(0,615,0))+FVector(0,0,P.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+4);
         if(P.TeleportTo(Top,P.GetActorRotation())) P.GetCharacterMovement()->StopMovementImmediately();
@@ -296,8 +308,16 @@ bool AETRingLine::UseStation(AETCharacter& P)
         const FVector StreetExit=StreetLift(I)+FVector(0,0,P.GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+5);
         if(P.TeleportTo(StreetExit,P.GetActorRotation())) P.GetCharacterMovement()->StopMovementImmediately();
     } else if(!Phase.Docked||Phase.Stop!=I) {
-        Clock()=ETRing::DockTime(Service,I);
-        PositionCar(Clock());
+        const double Period=ETRing::Period(Service);
+        double ETA=FMath::Fmod(ETRing::DockTime(Service,I)-Clock()+Period,Period);
+        if(ETA>7. && FVector::DistSquared2D(P.GetActorLocation(),Deck->GetComponentLocation())>FMath::Square(85000.)){
+            Clock()=FMath::Fmod(ETRing::DockTime(Service,I)+Period-7.,Period);
+            PositionCar(Clock()); ETA=7.;
+        }
+        Zone->Say(FString::Printf(TEXT("Dispatch confirmed / %s arriving in %ds"),ETRing::ServiceName(Service),FMath::CeilToInt(ETA)));
+        Zone->SpatialSound(TEXT("Switch"),P.GetActorLocation(),.42f,1.1f);
+    } else {
+        Zone->Say(FString::Printf(TEXT("Train alongside / cross the yellow edge / departure in %ds"),FMath::CeilToInt(Phase.Seconds)));
     }
     return true;
 }

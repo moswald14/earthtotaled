@@ -32,8 +32,8 @@ void AETWorld::ImpactSound(FVector Position,bool Metal,bool FirstPerson)
         auto& A=ImpactAttenuation->Attenuation; A.bSpatialize=true;
         A.AttenuationShapeExtents=FVector(350); A.FalloffDistance=5100;
     }
-    if(auto* Cue=Sounds.FindRef(TEXT("Hit"))) UGameplayStatics::PlaySoundAtLocation(this,Cue,Position,.85f,Pitch,0,ImpactAttenuation);
-    if(Metal) if(auto* Ring=Sounds.FindRef(TEXT("FieldLatch"))) UGameplayStatics::PlaySoundAtLocation(this,Ring,Position,.25f,1.6f,0,ImpactAttenuation);
+    if(auto* Cue=Sounds.FindRef(TEXT("Hit"))) UGameplayStatics::PlaySoundAtLocation(this,Cue,Position,.85f*ETMix::Gain(ETMix::Combat),Pitch,0,ImpactAttenuation);
+    if(Metal) if(auto* Ring=Sounds.FindRef(TEXT("FieldLatch"))) UGameplayStatics::PlaySoundAtLocation(this,Ring,Position,.25f*ETMix::Gain(ETMix::Combat),1.6f,0,ImpactAttenuation);
 }
 
 void AETAgent::ReceiveImpact(float Damage,const FDamageEvent& Event,AActor* Source)

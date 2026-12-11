@@ -32,7 +32,7 @@ AETAgent::AETAgent()
     PrimaryActorTick.bCanEverTick=true; Pivot=CreateDefaultSubobject<USceneComponent>(TEXT("Body")); SetRootComponent(Pivot);
 }
 bool AETAgent::IsMachine() const {return Kind==TEXT("robot")||Kind==TEXT("drone");}
-bool AETAgent::Awake() const {return World&&(RoadParty!=INDEX_NONE||WakeEnemy()||FrontUnit||Kind==TEXT("walker")||Kind==TEXT("deer")||World->IsNight());}
+bool AETAgent::Awake() const {return World&&(RoadParty!=INDEX_NONE||WakeEnemy()||FrontUnit||Kind==TEXT("walker")||Kind==TEXT("deer")||Kind==TEXT("rabbit")||Kind.StartsWith(TEXT("infected-"))||World->IsNight());}
 void AETAgent::UpdatePresence(FVector Viewer)
 {
     const double Distance=FVector::DistSquared2D(GetActorLocation(),Viewer);
@@ -46,7 +46,7 @@ void AETAgent::UpdatePresence(FVector Viewer)
     SetActorTickInterval(Interval);
     SetActorTickEnabled(Present);
 }
-bool AETAgent::IsBrood() const {return Kind==TEXT("runner")||Kind==TEXT("spitter")||Kind==TEXT("bulwark")||Kind==TEXT("skimmer")||Kind==TEXT("hive");}
+bool AETAgent::IsBrood() const {return Kind==TEXT("runner")||Kind==TEXT("spitter")||Kind==TEXT("bulwark")||Kind==TEXT("skimmer")||Kind==TEXT("hive")||Kind==TEXT("worker");}
 void AETAgent::Snapshot(FETThreat& Record) const
 {
     Record.Position=GetActorLocation();
@@ -69,10 +69,18 @@ void AETAgent::Configure(AETWorld* InWorld,const FString& InId,const FString& In
     else Health=Kind==TEXT("boar")?85:60;
     const int TownSite=TownIndex>=0&&Kind==TEXT("walker")&&World->State->Conquest.Active?ETConquest::Site(TownCell):INDEX_NONE;
     if(TownSite>0)Health=ETConquest::WalkerMaxHealth(*World->State,TownSite);
+    if(Kind==TEXT("deer"))Health=78;
+    if(Kind==TEXT("rabbit")||Kind==TEXT("infected-rabbit"))Health=24;
+    if(Kind==TEXT("infected-deer"))Health=90;
+    if(Kind==TEXT("worker"))Health=38;
+    if(Kind!=TEXT("deer")&&Kind!=TEXT("rabbit")&&World->State->InfestedEdition)Health*=1.f+.12f*World->State->RegionThreat();
     FullHealth=Health;
     if(const float* Saved=World->State->AgentHealth.Find(Id)) Health=*Saved;
     FString Asset=Kind==TEXT("robot")?TEXT("SM_SupertechWarden"):Kind==TEXT("deer")?TEXT("SM_Deer"):Kind==TEXT("boar")?TEXT("SM_Boar"):TEXT("SM_Wolf");
     if(Kind==TEXT("walker")) Asset=(TownIndex>=0?TownIndex%2:FCrc::StrCrc32(*Id)%2)?TEXT("SM_QuayWalker"):TEXT("SM_HollowWalker");
+    if(Kind==TEXT("infected-deer"))Asset=TEXT("SM_Deer");
+    if(Kind.EndsWith(TEXT("rabbit")))Asset=TEXT("SM_InfestedRabbit");
+    if(Kind==TEXT("worker")){Asset=TEXT("SM_MoltRunner");SetActorScale3D(FVector(.75,.72,.65));}
     if(Kind==TEXT("bear")) Asset=TEXT("SM_WoodlandBear");
     const bool Detached=Kind==TEXT("drone")&&(Id.EndsWith(TEXT("/shard0"))||Id.EndsWith(TEXT("/shard1")));
     if(Kind==TEXT("drone")) Asset=Detached?TEXT("SM_WardenHead"):TEXT("SM_SupertechScout");
@@ -84,6 +92,7 @@ void AETAgent::Configure(AETWorld* InWorld,const FString& InId,const FString& In
     auto M=NewObject<UStaticMeshComponent>(this); M->SetupAttachment(Pivot); M->RegisterComponent();
     M->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/EARTHtotaled/Art/")+Asset+TEXT(".")+Asset)));
     World->DressMesh(M,Kind==TEXT("robot")?TEXT("Rust"):TEXT("Hide")); M->SetCollisionProfileName(TEXT("BlockAll")); Parts.Add(M);
+    if(Kind.StartsWith(TEXT("infected-"))){M->SetMaterial(0,World->Material(TEXT("Moss")));M->SetMaterial(1,World->Material(TEXT("Rust")));}
     if(Kind==TEXT("bear"))AttachBearLegs();
     if(TownSite>0)ETWatch::FitWalkerArmor(*this,ETConquest::WalkerProtection(*World->State,TownSite));
     FitMotion();
@@ -127,7 +136,7 @@ void AETAgent::Fly(float D,AETCharacter* Player,AETAgent* Enemy)
     if(!Wing){
         if(DroneWindup<=0){
             SetDroneCharge(.7f);
-            if(auto* Cue=World->Sounds.FindRef(TEXT("Switch")))UGameplayStatics::PlaySoundAtLocation(this,Cue,Here,.38f,1.55f);
+            World->SpatialSound(TEXT("ShardChirp"),Here,.34f,1.55f);
             return;
         }
         SetDroneCharge(FMath::Max(0.f,DroneWindup-D));
@@ -136,7 +145,7 @@ void AETAgent::Fly(float D,AETCharacter* Player,AETAgent* Enemy)
     if(FrontUnit&&!Relay&&!Enemy&&PlayerAggro>0)PlayerAggro=FMath::Max(PlayerAggro,4.f);
     if(auto* Bolt=GetWorld()->SpawnActor<AETEnemyBolt>(Here,To.Rotation())) Bolt->Launch(this,Target,Wing);
     AttackPose=.34f;
-    AttackTime=1.55f; World->Sound(TEXT("ShardChirp"),.25f,1.25f);
+    AttackTime=1.55f; World->SpatialSound(TEXT("ShardChirp"),Here,.36f,1.25f);
 }
 void AETAgent::Tick(float D)
 {
@@ -190,12 +199,12 @@ void AETAgent::Tick(float D)
         PlayerAggro=FMath::Max(PlayerAggro,4.f);
     }
     const bool GateWalker=World->State->WatershedWatch==1&&Id.StartsWith(TEXT("watershed-watch-"));
-    const bool Hostile=GateWalker||Intercept||(!Truce&&!World->AtRefuge&&(Night||Kind==TEXT("walker")||ETCombat::HostileInDaylight(*this)));
+    const bool Hostile=GateWalker||Intercept||Kind.StartsWith(TEXT("infected-"))||(!Truce&&!World->AtRefuge&&(Night||Kind==TEXT("walker")||ETCombat::HostileInDaylight(*this)));
     const bool FocusPlayer=Hostile&&Ready&&(PlayerAggro>0||PlayerD2<FMath::Square(600.));
     AETAgent* Enemy=Siege||Kind==TEXT("walker")||FocusPlayer?nullptr:FindRival(D);
     if(Enemy&&Hostile&&Ready&&PlayerD2<FMath::Square(3800.)&&PlayerD2<FVector::DistSquared(GetActorLocation(),Enemy->GetActorLocation())*.64&&SeesSurvivor(*this,*Player))
         Enemy=nullptr;
-    if(!Enemy&&(Truce||(!Siege&&Kind!=TEXT("deer")&&!Hostile))) {
+    if(!Enemy&&(Truce||(!Siege&&Kind!=TEXT("deer")&&Kind!=TEXT("rabbit")&&!Hostile))) {
         BearWindup=0;AlertHold=0;ETAgentMovement::Patrol(*this,D);return;
     }
     if(Kind==TEXT("drone")||Kind==TEXT("skimmer")) {Fly(D,Player,Enemy); return;}
@@ -210,7 +219,7 @@ void AETAgent::Tick(float D)
     const bool Staging=Siege&&World->State->RaidStage==1;
     if((Staging&&Distance<1750)||(!CityAlarm&&Distance>14000)) {UpdateAlert(false,false,D);return;}
     FCollisionQueryParams Params; Params.AddIgnoredActor(this); FHitResult Sight;
-    const bool Robot=Kind==TEXT("robot"), Flee=Kind==TEXT("deer"), Brood=IsBrood(), Spitter=Kind==TEXT("spitter");
+    const bool Robot=Kind==TEXT("robot"), Flee=Kind==TEXT("deer")||Kind==TEXT("rabbit"), Brood=IsBrood(), Spitter=Kind==TEXT("spitter");
     const FVector Eye=P+FVector(0,0,Robot?120:65);
     const FVector Aim=Enemy?Enemy->AimPoint():Target->GetActorLocation()+FVector(0,0,Intercept?90:0);
     bool Clear=!GetWorld()->LineTraceSingleByChannel(Sight,Eye,Aim,ECC_Visibility,Params)||Sight.GetActor()==Target;
@@ -220,7 +229,11 @@ void AETAgent::Tick(float D)
     if(Responding&&Clear&&Distance<8000)PlayerAggro=FMath::Max(PlayerAggro,4.f);
     const float Engage=Responding?14000:Bear?(PlayerAggro>0?6500:2900):Kind==TEXT("walker")?9500:Robot?6000:Brood?5200:Flee?2200:1800;
     const bool Heard=!Flee&&Target==Player&&(PlayerAggro>0||Distance<1200);
-    const bool Pursuing=CityAlarm||(Distance<Engage&&(Clear||Heard||Managed||TownIndex!=INDEX_NONE||Cover||Enemy));
+    const bool StreetWalker=Kind==TEXT("walker");
+    const double Noise=Player->Firing?9500.:Player->GetVelocity().Size2D()>470.?2550.:750.;
+    const bool Detected=Clear||PlayerAggro>0||(Target==Player&&Distance<Noise);
+    const bool Pursuing=CityAlarm||(Distance<Engage&&(StreetWalker?Detected:(Clear||Heard||Managed||Cover||Enemy)));
+    if(StreetWalker&&Pursuing&&Clear&&Distance<Engage)PlayerAggro=3.5f;
     const bool CanEngage=Target!=Player||Player->EnemyReacquireTime<=0;
     UpdateAlert(!Flee&&CanEngage&&(Pursuing||(Bear&&BearWindup>0)),Target==Player,D);
     if(Bear&&BearSwipe(*Player,D,Clear))return;
@@ -232,9 +245,15 @@ void AETAgent::Tick(float D)
     FVector Direction;
     if(Pursuing) Direction=To.GetSafeNormal()*(Flee?-1:1);
     else Direction=(Home+FVector(FMath::Cos(Phase*.15f)*800,FMath::Sin(Phase*.15f)*800,0)-P).GetSafeNormal2D();
-    if(CityAlarm&&!Clear&&Distance>3300.)Direction=ETWatch::AlongStreet(TownCell,P,Target->GetActorLocation());
+    if(CityAlarm&&TownCell.Y!=-100000&&!Clear&&Distance>3300.)Direction=ETWatch::AlongStreet(TownCell,P,Target->GetActorLocation());
     if(Brood&&!Spitter&&Distance>460) Direction=(Direction+FVector(-Direction.Y,Direction.X,0)*.29*FMath::Sin(Phase+double(GetTypeHash(Id)%9))).GetSafeNormal2D();
-    const float Speed=Bear?(Clear&&Distance<Engage?510:132):Staging?55:Kind==TEXT("walker")?170:Kind==TEXT("bulwark")?245:Robot?215:Flee?(Pursuing?475:95):Spitter?230:Brood?395:260;
+    if(!Pursuing&&Kind==TEXT("walker")&&Id.StartsWith(TEXT("roamer/"))){
+        // Shared world time keeps a horde drifting down one broad loop after a tile reload.
+        const float T=World->State->Elapsed*.022f+float(GetTypeHash(Id.Left(Id.Find(TEXT("/"),ESearchCase::CaseSensitive,ESearchDir::FromEnd)))%23);
+        Direction=(Home+FVector(FMath::Sin(T)*3100.,FMath::Cos(T)*1900.,0)-P).GetSafeNormal2D();
+    }
+    if(Kind==TEXT("infected-rabbit")&&Pursuing)Direction=(Direction+FVector(-Direction.Y,Direction.X,0)*.48*FMath::Sin(Phase*5)).GetSafeNormal2D();
+    const float Speed=Kind==TEXT("infected-rabbit")?355+110*FMath::Sin(Phase*5):Kind==TEXT("infected-deer")?(Clear&&Distance<2400?635:215):Bear?(Clear&&Distance<Engage?510:132):Staging?55:Kind==TEXT("walker")?170:Kind==TEXT("bulwark")?245:Robot?215:Flee?(Pursuing?475:95):Spitter?230:Brood?395:260;
     if((Distance>(Robot?1800:Spitter?850:145)||Flee)||!Clear)
     {
         ETAgentMovement::Walk(*this,Direction,Speed,D,Target);
@@ -256,7 +275,7 @@ void AETAgent::Tick(float D)
         GroundWindup=FMath::Max(0.f,GroundWindup-D);if(GroundWindup>0)return;
         AttackPose=.34f;
         AttackTime=Robot?1.8f:1.1f;
-        World->Sound(Robot?TEXT("Robot"):Brood?TEXT("BroodCall"):TEXT("Animal"),FMath::Clamp(1-Distance/5000,.08f,.6f));
+        World->SpatialSound(Robot?TEXT("Robot"):Brood?TEXT("BroodCall"):TEXT("Animal"),Eye,.7f,1.f,11500);
         // Allied Greenline suppresses hostile robots near the shelter.
         if(Robot&&World->State->Allied&&P.Size2D()<6500) {TakeDamage(55,FDamageEvent(),nullptr,Player); World->Say(TEXT("GREENLINE / SALT-7 covering your approach"));}
         else if(Spitter||Robot) {

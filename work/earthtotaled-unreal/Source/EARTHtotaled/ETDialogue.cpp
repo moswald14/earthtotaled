@@ -67,6 +67,8 @@ void AETWorld::PlaySpokenSound(USoundBase* Clip)
         DialogueAudio->RegisterComponent(); DialogueAudio->SetVolumeMultiplier(.95f);
     }
     // One component owns dialogue, so a reply replaces the greeting instead of overlapping it.
+    const auto* P=Cast<AETCharacter>(UGameplayStatics::GetPlayerPawn(this,0));
+    DialogueAudio->SetVolumeMultiplier(.95f*ETMix::Gain(P&&ETMix::MenuContext(P->Panel)?ETMix::Narration:ETMix::Dialogue));
     DialogueAudio->Stop(); DialogueAudio->SetSound(Clip);
     if(Clip&&!SelfTest) DialogueAudio->Play();
 }

@@ -142,8 +142,8 @@ void AETCharacter::SetupPlayerInputComponent(UInputComponent* I)
     I->BindAction("NextWeapon",IE_Pressed,this,&AETCharacter::NextWeapon); I->BindAction("PreviousWeapon",IE_Pressed,this,&AETCharacter::PreviousWeapon);
     I->BindAction("Inventory",IE_Pressed,this,&AETCharacter::Inventory).bExecuteWhenPaused=true;
 }
-void AETCharacter::Forward(float V) {DriveAxis=V; if(Ride())return; if(Panel.IsEmpty()&&!Climbing) AddMovementInput(GetActorForwardVector(),V);}
-void AETCharacter::Right(float V) {SteerAxis=V; if(Ride())return; if(Panel.IsEmpty()&&!Climbing) AddMovementInput(GetActorRightVector(),V);}
+void AETCharacter::Forward(float V) {DriveAxis=V; if(Ride()||Cycling())return; if(Panel.IsEmpty()&&!Climbing) AddMovementInput(GetActorForwardVector(),V);}
+void AETCharacter::Right(float V) {SteerAxis=V; if(Ride()||Cycling())return; if(Panel.IsEmpty()&&!Climbing) AddMovementInput(GetActorRightVector(),V);}
 void AETCharacter::Turn(float V) {
     if(Panel.IsEmpty()) {
         AddControllerYawInput(V*MouseGain());
@@ -203,11 +203,12 @@ void AETCharacter::Tick(float D)
     if(CaptureRetry>0) {CaptureRetry-=D; if(CaptureRetry<=0) SetMouseMode(false);}
     float Move=MoveSkill()*(Has(TEXT("pressure"))?1.06f:1)*(Has(TEXT("endurance"))?1.05f:1);
     GetCharacterMovement()->MaxWalkSpeed=(Sprinting?670:430)*Move*(S->StimTime>0?1.1f:1.f);
+    TickActivity(D);
     StepTime-=D;
     if(GetVelocity().Size2D()>80&&GetCharacterMovement()->IsMovingOnGround()&&StepTime<=0&&!Climbing) {
         StepTime=Sprinting?.30f:.46f; World->Sound(World->InCity(GetActorLocation())?TEXT("StepCity"):TEXT("StepForest"),Sprinting?.32f:.23f,FMath::FRandRange(.88f,1.12f));
     }
-    Camera->SetFieldOfView(FMath::Lerp(90.f,65.f,SightBlend));
+    Camera->SetFieldOfView(FMath::Lerp(90.f,Scoped()?float(32-7*ScopeStep):65.f,SightBlend));
     if(Borer&&Aiming) {
         SurveyTime-=D;
         if(SurveyTime<=0) {SurveyReading=World->Geology->Survey(Camera->GetComponentLocation(),Camera->GetForwardVector()); SurveyTime=.15f;}
@@ -310,6 +311,7 @@ float AETCharacter::Hurt(float Damage,const FString& Cause)
     const float Intercept=FMath::Min(S->Shield,Damage); S->Shield-=Intercept;
     const float Passing=Damage-Intercept,Absorbed=FMath::Min(S->Armor,Passing*(.6f+.08f*S->ArmorTier)); S->Armor-=Absorbed; S->Health=FMath::Max(0.f,S->Health-Passing+Absorbed);
     HealthWasHit=Passing>Absorbed;
+    World->Sound(HealthWasHit?TEXT("SuitImpact"):TEXT("ShieldPing"),.64f,Intercept>0&&S->Shield<=0?.73f:1.f);
     DamageFlash=.32f;
     HitBearing=FVector::ZeroVector;
     if(Intercept>0&&S->Shield<=0) ShieldBreakTime=1.3f;
@@ -344,7 +346,7 @@ void AETCharacter::Shoot()
     auto S=World->State; int32 I=S->Weapon; const auto W=CurrentGun();
     if(CurrentMagazine()<=0) {Reload(); ShotTime=.15f; return;} --CurrentMagazine(); S->ShieldDelay=10; ShotTime=W.Rate; MuzzleTime=.045f; Muzzle->SetVisibility(true);
     const FString SoundPath=FString::Printf(TEXT("/Game/EARTHtotaled/Art/S_Fire%d.S_Fire%d"),I,I);
-    if(auto Sound=LoadObject<USoundBase>(nullptr,*SoundPath)) UGameplayStatics::PlaySound2D(this,Sound,.65f,FMath::FRandRange(.96f,1.04f));
+    if(auto Sound=LoadObject<USoundBase>(nullptr,*SoundPath)) UGameplayStatics::PlaySound2D(this,Sound,.65f*ETMix::Gain(ETMix::Combat),FMath::FRandRange(.96f,1.04f));
     FVector Start=Camera->GetComponentLocation(), Direction=Camera->GetForwardVector(); FCollisionQueryParams Params; Params.AddIgnoredActor(this);
     Direction=AssistedDirection(Start,Direction,W.Range);
     const int32 Rank=CurrentRank();
@@ -381,6 +383,7 @@ void AETCharacter::Reload()
     if(!World||Borer||ReloadTime>0||!Panel.IsEmpty()) return; const auto W=CurrentGun();
     if(CurrentMagazine()>=W.Mag) return;
     ReloadTime=W.Reload/(1.f+.06f*World->State->Rank(TEXT("reload")))*(Has(TEXT("pressure"))?.9f:1)*(Has(TEXT("quartermaster"))?.9f:1); Firing=false;
+    if(int* Cassettes=World->State->Inventory.Find(TEXT("ammocassette"));Cassettes&&*Cassettes>0){--*Cassettes;ReloadTime*=.75f;}
     ReloadDuration=ReloadTime;StartLoadPose();
     World->Sound(TEXT("Reload"),.5f,1.8f/W.Reload);
 }
@@ -535,6 +538,7 @@ void AETCharacter::ApplyGraphics()
 void AETCharacter::Interact()
 {
     if(!World||!Panel.IsEmpty()||Climbing) return;
+    if(Cycling()){ChangeCycle(nullptr);return;}
     if(Ride()){LeaveRide();return;}
     if(IsValid(Focus)&&Focus->Kind=="wake"&&!Focus->IsHidden()){WakeUse(FName(*Focus->Value));return;}
     for(auto* V:{World->WakeCar,World->WakePlane})if(IsValid(V)&&V->Boardable(*this)&&(!IsValid(Focus)||Focus->Kind=="wake")){EnterRide(V);return;}
@@ -565,9 +569,12 @@ void AETCharacter::Interact()
     }
     if(K==TEXT("runboard")){ThreatPanel();return;}
     if(K==TEXT("stake")) {World->Say(TEXT("Equip your survey borer with G and fire at this marked bank."));return;}
+    if(K==TEXT("bicycle")){ChangeCycle(I);return;}
+    if(K==TEXT("reclamation-bell")){World->RingTownBell(FIntPoint(int32(I->Destination.X),int32(I->Destination.Y)));return;}
     if(K==TEXT("townboard")) {TownPanel(ETNav::District(FVector2D(I->GetActorLocation())));return;}
     if(K==TEXT("tower")) {ReclamationAction(TEXT("draw-water"));return;}
     if(S->DropPositions.Contains(I->Id)) {World->Say(TEXT("Stand by the salvage and hold Ctrl to sweep it up."));return;}
+    if(K==TEXT("survey")&&!S->OwnsBorer){S->OwnsBorer=true;World->Save();World->Say(TEXT("Survey commission accepted / survey Borer earned / G equips"));World->Sound(TEXT("FieldLatch"));return;}
     if(K==TEXT("survey")) {OpenPanel(TEXT("survey"),TEXT("FAULTLINE / SHELTER SURVEY"),TEXT("The old shelter mine is open for passage. Its roof holds up the district. For a working claim, follow compass bearing 067 for 350 m from Shelter 09. Shallow gold and iron lie ten metres apart there.\n\nG equips the borer. Hold right mouse and sweep for ore. Left mouse cuts wilderness rock. R switches between round and square tunnels. Gold runs yellow through the shale and iron runs rust-red.\n\nV winches you back to the surface. Refine iron at a workbench or sell gold to SALT-7.")); return;}
     if(K==TEXT("human")||K==TEXT("friend")) {const auto Cell=ETNav::District(FVector2D(I->GetActorLocation()));if(World->InCity(I->GetActorLocation())&&World->TownRemaining(Cell)>0) {TownPanel(Cell);return;} ContactPanel(I->Value); return;}
     if(K==TEXT("bench")) {OpenPanel(TEXT("bench"),TEXT("SHELTER WORKBENCH"),TEXT("Patch your suit or improve your kit. Candybar wrappers are currency. Machines carry wrappers; water comes from people and relief supplies.")); return;}
@@ -629,10 +636,24 @@ void AETCharacter::Action(const FString& Id)
     if(TitleAction(Id))return;
     if(Id==TEXT("graphics")&&Panel==TEXT("pause")){OpenPanel(TEXT("graphics"),TEXT("DISPLAY / GRAPHICS"),TEXT("The 480-line world filter leaves HUD and menu text at display resolution."));return;}
     auto S=World->State;
+    if(Panel==TEXT("bench")&&(Id==TEXT("fit-borer")||Id==TEXT("fit-jet"))){
+        const bool Drill=Id==TEXT("fit-borer");
+        bool& Owned=Drill?S->OwnsBorer:S->OwnsJet;
+        const int Cost=Drill?4:14;const bool Cell=S->Inventory.FindRef(TEXT("fieldbattery"))>0;
+        const int Price=!Drill&&Cell?8:Cost;
+        if(!Owned&&S->Scrap>=Price){S->Scrap-=Price;if(!Drill&&Cell)--S->Inventory[TEXT("fieldbattery")];Owned=true;World->Save();World->Sound(TEXT("FieldLatch"));PanelBody=Drill?TEXT("Borer fitted. G equips it."):TEXT("Jet rig fitted. Double jump, then hold jump to thrust.");}
+        else PanelBody=FString::Printf(TEXT("Requires %d scrap. Search toolboxes or recover salvage from the Drained."),Price);
+        return;
+    }
     if(Id.StartsWith(TEXT("rail-"))&&ETCommandUI::Action(*this,Id))return;
     if(Panel==TEXT("title")&&!InstalledChoice.IsEmpty()) {
         if(Id==TEXT("installed-play")) {PlayInstalledGame();return;}
         if(Id==TEXT("portable-play")) {StayPortable=true;InstalledChoice.Empty();Title();return;}
+    }
+    if(Id==TEXT("field-mixer")&&(Panel==TEXT("pause")||Panel==TEXT("music"))){OpenPanel(TEXT("mixer"),TEXT("AUDIO MIXER"),TEXT("Adjust each channel. Changes are saved immediately."));return;}
+    if(Panel==TEXT("mixer")&&Id.StartsWith(TEXT("mix/"))){
+        const int Bus=FCString::Atoi(*Id.Mid(4));ETMix::Adjust(Bus,Id.EndsWith(TEXT("+"))?10:-10);
+        World->UpdateAtmosphereAudio(0,true);World->Sound(TEXT("Switch"),.25f);return;
     }
     if(Id==TEXT("field-music")||((Panel==TEXT("farm")||Panel==TEXT("threatruns")||Panel==TEXT("music"))&&Id.StartsWith(TEXT("field-")))){FieldAction(Id);return;}
     if(Id==TEXT("aim-controls")&&Panel==TEXT("pause")){AimMenu();return;}

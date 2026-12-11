@@ -1,4 +1,5 @@
 #include "ETGame.h"
+#include "ETTownPlacement.h"
 #include "ETCommandUI.h"
 #include "ETCityscape.h"
 #include "ETField.h"
@@ -26,7 +27,8 @@ void AETHUD::Browse(AETCharacter& P,int Step)
     if(I==INDEX_NONE)I=Step>0?0:SpokenChoices.Num()-1;
     else I=(I+Step+SpokenChoices.Num())%SpokenChoices.Num();
     const auto& Option=SpokenChoices[I];SpokenFocus=Option.Key;
-    P.World->StopDialogue();P.World->QueueWords(TEXT("Suit"),Option.Value);
+    P.World->Sound(TEXT("Switch"),.18f);
+    if(ETMix::Value(ETMix::Narration)>0){P.World->StopDialogue();P.World->QueueWords(TEXT("Suit"),Option.Value);}
 }
 void AETCharacter::PreviousChoice(){if(auto* H=MenuHUD(*this))H->Browse(*this,-1);}
 void AETCharacter::NextChoice(){if(auto* H=MenuHUD(*this))H->Browse(*this,1);}
@@ -82,6 +84,7 @@ void AETCharacter::HearContext()
 
 void AETCharacter::SpeakPanel(bool Full)
 {
+    if(ETMix::MenuContext(Panel)&&ETMix::Value(ETMix::Narration)==0)return;
     if(!World||!World->State||Panel==TEXT("travel")||Panel==TEXT("arrival")||Panel==TEXT("console"))return;
     if(Panel==TEXT("rail-command")||Panel==TEXT("rail-works")){World->QueueWords(TEXT("Dispatch"),ETCommandUI::Summary(*this));return;}
     if(Panel==TEXT("rail-watch")){World->QueueWords(TEXT("Nora"),TEXT("Live squad camera. You're seeing the same soldiers you can follow on foot. Escape returns you to the dispatch desk."));return;}
@@ -95,7 +98,7 @@ void AETCharacter::SpeakPanel(bool Full)
     if(Panel==TEXT("map")){
         const auto& S=*World->State;const FVector2D Here(GetActorLocation());
         const bool Pin=S.MapPins.IsValidIndex(S.TrackedPin);
-        const auto Delta=(Pin?S.MapPins[S.TrackedPin]:ETNav::Refuge(ETNav::District(Here)))-Here;
+        const auto Delta=(Pin?S.MapPins[S.TrackedPin]:ETNav::Refuge(ETNav::NearestTown(Here)))-Here;
         const double Bearing=ETNav::Bearing(Delta);
         const auto Destination=Pin?ETCityscape::PinLabel(S.MapPins[S.TrackedPin],S.TrackedPin,S.Seed,S.RailSeed()):FString(TEXT("Nearest city"));
         World->QueueWords(TEXT("Suit"),FString::Printf(TEXT("%s. %.0f metres, compass bearing %.0f. H opens rail command. C tracks the nearest city. R shows the trains. L shows local loot. M returns to the world."),*Destination,Delta.Size()/100,Bearing));

@@ -105,7 +105,7 @@ void AETWorld::StepDevices(float D)
         if(auto* B=State->Builds.Find(Turret->Id)) B->Work=.78f;
         if(auto* TraceActor=GetWorld()->SpawnActor<AETEnemyBolt>(Origin,FRotator::ZeroRotator)) TraceActor->Beam(this,Aim);
         Target->TakeDamage(19,FDamageEvent(),nullptr,Turret);
-        if(auto* Cue=Sounds.FindRef(TEXT("ShardChirp"))) UGameplayStatics::PlaySoundAtLocation(this,Cue,Origin,.20f,.78f);
+        SpatialSound(TEXT("ShardChirp"),Origin,.32f,.78f,8500);
     }
 }
 bool AETWorld::Muster(FGuid Core)

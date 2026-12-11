@@ -7,7 +7,9 @@
 #include <stdexcept>
 
 namespace fs = std::filesystem;
-#ifdef ET_FIRST_WATERSHED
+#if defined(ET_INFESTED_WORLD)
+static constexpr wchar_t ProfileDirectory[] = L"EARTHtotaled-InfestedWorldBeta";
+#elif defined(ET_FIRST_WATERSHED)
 static constexpr wchar_t ProfileDirectory[] = L"EARTHtotaled-FirstWatershedBeta";
 #else
 static constexpr wchar_t ProfileDirectory[] = L"EARTHtotaled-WorldArchiveBeta";

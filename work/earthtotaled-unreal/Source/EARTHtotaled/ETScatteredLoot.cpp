@@ -26,6 +26,10 @@ FString AETWorld::DropLabel(const FString& Kind) const
     if(Kind==TEXT("harvest")) return TEXT("Salvaged hide");
     if(Kind==TEXT("ironore")) return TEXT("Iron ore");
     if(Kind==TEXT("goldore")) return TEXT("Gold ore");
+    if(Kind==TEXT("fieldbattery"))return TEXT("Charged cell / jet rig component");
+    if(Kind==TEXT("armorfragment"))return TEXT("Armor fragments / suit plating");
+    if(Kind==TEXT("ammocassette"))return TEXT("Ammo cassette / faster next reload");
+    if(Kind==TEXT("circuit"))return TEXT("Recovered electronics");
     if(Kind==TEXT("gunparts")) return TEXT("Mechanical parts");
     if(Kind==TEXT("medkit")) return TEXT("Field medkit");
     if(Kind==TEXT("cloth")) return TEXT("Cloth roll");
@@ -72,8 +76,12 @@ void AETWorld::SpillLoot(AETAgent* Victim,bool Credited)
     else if(Victim->Kind==TEXT("bear")) {Spill(TEXT("harvest"),4);Spill(TEXT("cloth"),2);}
     else {Spill(Victim->IsBrood()?TEXT("chitin"):TEXT("harvest"),1);Spill(TEXT("scrap"),2);}
     if(Credited&&!Victim->WakeTruce()&&(Walker||Hive||Victim->Kind==TEXT("robot"))) Spill(TEXT("scrap"),Hive?10:Walker?2:4);
+    if(Victim->IsMachine()){
+        static const TCHAR* Components[]={TEXT("circuit"),TEXT("fieldbattery"),TEXT("armorfragment"),TEXT("ammocassette")};
+        Spill(Components[R.RandRange(0,3)],R.RandRange(1,2));
+    }
     FRandomStream WeaponRoll(FMath::Rand());
-    if(const int Seed=ETLandfall::RollDrop(WeaponRoll,Victim->Kind!=TEXT("deer")))
+    if(const int Seed=FindDroppedGun(WeaponRoll,*Victim))
         Spill(FString::Printf(TEXT("relic.%d"),Seed),1);
     for(const auto& Pack:Mods) if(Pack.Enabled) for(const auto& Find:Pack.Finds)
         if(Find.Source==Source&&R.RandRange(1,100)<=Find.Chance) Spill(Find.Key,1);
@@ -102,6 +110,7 @@ bool AETCharacter::TakeLoose(AETItem* A)
     if(const int Seed=ETLandfall::RelicSeed(Kind)) {
         FETRelic G;G.Seed=Seed;const ETLandfall::FRoll Roll(Seed);G.Loaded=Roll.Build(World->Weapons[Roll.Frame],1).Mag;S.Relics.Add(G);
     } else if(Kind==TEXT("gold")) S.Gold+=N;
+    else if(Kind==TEXT("armorfragment"))S.Armor=FMath::Min(S.ArmorLimit(),S.Armor+4.f*N);
     else if(Kind==TEXT("medkit")) S.Meds+=N;
     else if(Kind==TEXT("scrap")) S.Scrap+=N;
     else if(Kind==TEXT("chitin")) {S.BuildStock+=N; AddXP(10);}

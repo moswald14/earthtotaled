@@ -42,6 +42,10 @@ namespace
         for(TCHAR C:S.ArchiveName) if(C<TEXT(' ')||C==127) return false;
         if(S.HasArchiveLocation&&!ETTitle::Valid({S.ArchiveLatitude,S.ArchiveLongitude})) return false;
         if(S.WatershedEdition<0||S.WatershedEdition>1||S.WatershedWatch<0||S.WatershedWatch>3||S.GraphicsPreset<0||S.GraphicsPreset>2||S.ShadowTier<0||S.ShadowTier>2||S.RockFractures.Num()>600000)return false;
+        if(S.InfestedEdition<0||S.InfestedEdition>1||!Number(S.CycleMetres,0,1.e12f)||!Number(S.RunMetres,0,1.e12f)||
+            !Number(S.Exertion,0,100)||S.ParkedCycles.Num()>100000||S.MountedCycle.Len()>128||!FMath::IsFinite(S.CycleHeading))return false;
+        for(const auto& Park:S.ParkedCycles)if(!Park.Key.StartsWith(TEXT("bike/"))||Park.Key.Len()>128||!Location(Park.Value))return false;
+        if(!S.MountedCycle.IsEmpty()&&(!S.MountedCycle.StartsWith(TEXT("bike/"))||S.ParkedCycles.Contains(S.MountedCycle)))return false;
         if(S.FrameLimit!=0&&S.FrameLimit!=30&&S.FrameLimit!=60)return false;
         if(S.FieldPractice<0||S.FieldPractice>5)return false;
         if(S.LookSensitivity<25||S.LookSensitivity>200||S.SightSensitivity<25||S.SightSensitivity>150)return false;
@@ -57,7 +61,7 @@ namespace
             if(!FMath::IsFinite(Clock)||Clock<0||Clock>1000) return false;
         if(S.RailService<0||S.RailService>3||!Location(S.RingOffset)) return false;
         if(S.FrontLosses.Num()>4096||!Number(S.Shield,0,S.MaxShield())||!Number(S.ShieldDelay,0,10)||!FMath::IsFinite(S.ClockOffset)) return false;
-        for(const auto& It:S.Towns) {const auto& T=It.Value;if(T.Wave<0||T.Wave>1000000||T.Dead<0||T.Dead>=(1<<ETConquest::MaxDefenders)||T.Treasury<0||T.Defenses<0||T.Defenses>2||!Number(T.Upkeep,0,1.1e10)) return false;}
+        for(const auto& It:S.Towns) {const auto& T=It.Value;if(T.Wave<0||T.Wave>1000000||T.Dead<0||T.Dead>=(1<<27)||T.InfestationSize<0||T.InfestationSize>26||T.Treasury<0||T.Defenses<0||T.Defenses>2||!Number(T.Upkeep,0,1.1e10)) return false;}
         for(const auto& It:S.TowerRefills) if(!Number(It.Value,0,1.1e10)) return false;
         for(const auto& Loss:S.FrontLosses) if(!Loss.Key.StartsWith(TEXT("front/"))||!Number(Loss.Value,0,1.1e10f)) return false;
         if(S.MapPins.Num()>ETNav::MaxPins||(S.TrackedPin!=INDEX_NONE&&!S.MapPins.IsValidIndex(S.TrackedPin))) return false;

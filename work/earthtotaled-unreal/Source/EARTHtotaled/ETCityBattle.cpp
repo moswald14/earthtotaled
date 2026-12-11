@@ -74,15 +74,19 @@ namespace ETWatch
     {
         if(Walker.TownIndex==INDEX_NONE||!Walker.World||Walker.Kind!=TEXT("walker"))return false;
         const FVector Here=Player.GetActorLocation();
+        if(Walker.TownCell.Y==-100000&&Walker.TownCell.X>=100000&&Walker.World->Watershed.Active()){
+            const auto* Town=Walker.World->State->Towns.Find(Walker.TownCell);
+            return Town&&Town->BellUntil>Walker.World->State->Elapsed&&FVector::DistSquared2D(Walker.Home,Here)<FMath::Square(23000.);
+        }
         return ETNav::District(FVector2D(Here))==Walker.TownCell&&Walker.World->InCity(Here)
-            &&Walker.World->TownRemaining(Walker.TownCell)>0;
+            &&Walker.World->TownRemaining(Walker.TownCell)>0 && ([&]{const auto* Town=Walker.World->State->Towns.Find(Walker.TownCell);return Town&&Town->BellUntil>Walker.World->State->Elapsed;})();
     }
 
     FVector AlongStreet(FIntPoint Town,FVector From,FVector To)
     {
         // Same avenue and street centerlines as ETNav::Roads. Walk a block to the next
         // crossing when a building masks the survivor, then use the normal ground solver.
-        const FVector Origin(FVector2D(Town)*ETNav::DistrictSpacing,0);
+        const FVector Origin(ETNav::TownOrigin(Town),0);
         const FVector Start=From-Origin,Goal=To-Origin;
         auto Lane=[](double Value,double First){return First+6400.*FMath::Clamp(FMath::RoundToInt((Value-First)/6400.),-3,3);};
         const double Column=Lane(Goal.X,3200),Row=Lane(Goal.Y,-1700);
@@ -264,7 +268,7 @@ void AETCitySoldier::Step(float Delta)
                 if(GetWorld()->LineTraceSingleByChannel(Hit,Muzzle,End,ECC_Visibility,Q))End=Hit.ImpactPoint;
             }
             if(auto* Trace=GetWorld()->SpawnActor<AETEnemyBolt>(Muzzle,FRotator::ZeroRotator))Trace->Beam(Field,End);
-            if(auto* Cue=Field->Sounds.FindRef(TEXT("Fire0")))UGameplayStatics::PlaySoundAtLocation(this,Cue,Muzzle,.35f,1.05f);
+            Field->SpatialSound(TEXT("Fire0"),Muzzle,.6f,1.05f,20000);
             if(Aimed)Z->TakeDamage(ETConquest::RifleDamage,FDamageEvent(),nullptr,this);
         }
         Animate(0,Delta);
@@ -384,7 +388,7 @@ void AETWorld::TickCityBattle(AETCharacter* P,float Delta)
     }
     if(WatchColumn&&!OnRoad&&C.MarchTo>=0){
         const auto District=ETConquest::Cell(C.MarchTo);
-        const FVector2D Origin=FVector2D(District)*ETNav::DistrictSpacing;
+        const FVector2D Origin=ETNav::TownOrigin(District);
         for(const auto& Resident:TownUnits){
             const auto* Walker=Resident.Value.Get();
             if(!Walker||Walker->TownCell!=District||Walker->TownIndex<0||Walker->Health<=0)continue;

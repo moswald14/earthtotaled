@@ -11,7 +11,7 @@
 
 void UETSave::SeedNewWorld(bool RepeatableTest,int32 PreviousSeed)
 {
-    NaturalWorld=true;
+    NaturalWorld=true;InfestedEdition=1;OwnsBorer=false;OwnsJet=false;
     WatershedEdition=1;FrameLimit=60;
     const TCHAR* Args=FCommandLine::Get();
     int32 TestSeed=0;

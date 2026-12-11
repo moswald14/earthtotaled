@@ -45,6 +45,13 @@ private:
     UPROPERTY() UStaticMeshComponent* Sled;
     UPROPERTY() UHierarchicalInstancedStaticMeshComponent* Guide;
     UPROPERTY() UHierarchicalInstancedStaticMeshComponent* Piers;
+    UPROPERTY() UHierarchicalInstancedStaticMeshComponent* Walkway;
+    UPROPERTY() TArray<UStaticMeshComponent*> Gates;
+    UPROPERTY() TArray<UStaticMeshComponent*> Lamps;
+    TArray<FVector> Crossings;
+    void BuildAccess(int Stop, const FTransform& Pose, bool LowPlatform);
+    void UpdateWarnings(FVector Previous, float Delta);
+    float WarningTick=0, BellTime=0, HornTime=0, ContactTime=0;
     TArray<double> Heights;
     int LastDistance=0;
 };

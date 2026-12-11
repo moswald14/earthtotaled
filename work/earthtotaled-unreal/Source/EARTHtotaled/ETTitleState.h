@@ -20,7 +20,7 @@ struct FETTitleState
     ETTitle::Geo Camera{10,-35},Target{10,-35},DraftLocation{10,-35};
     double LastFrame=0,AnimationTime=0;
     FVector2D GlobeOrigin=FVector2D::ZeroVector,PointerOrigin=FVector2D::ZeroVector,PointerLast=FVector2D::ZeroVector;
-    float GlobeSize=1;
+    float GlobeSize=1,Zoom=1;
     TArray<FETTitleSlot> Slots;
     TMap<FString,FName> FocusHistory;
 };

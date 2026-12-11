@@ -33,7 +33,7 @@ namespace
         float StepTime=0;
         FVector Point=FVector::ZeroVector;
         FRotator View=FRotator::ZeroRotator;
-        double Longitude=0,Span=0;
+        double Longitude=0,Span=0,GlobeZoom=1;
         FVector2D MapOrigin=FVector2D::ZeroVector;
         int32 Ammo=0,Volume=0,BuildCount=0,GoldOre=0;
         void Log(const FString& Message){
@@ -109,11 +109,15 @@ namespace
                 else HeldAxes.Add(K,V);
                 const int N=FCString::Atoi(*Words[3]);
                 if(N>1)Steps.Insert(FString::Printf(TEXT("axis %s %.3f %d"),*Arg,V,N-1),Row+1);
+            }else if(Op==TEXT("wheel")){
+                const auto PointOnGlobe=UI.GlobeOrigin+FVector2D(UI.GlobeSize*.5f);
+                const FPointerEvent Wheel(0,PointOnGlobe,PointOnGlobe,TSet<FKey>(),EKeys::MouseWheelAxis,FCString::Atof(*Arg),FModifierKeysState());
+                FSlateApplication::Get().ProcessMouseWheelOrGestureEvent(Wheel,nullptr);
             }else if(Op==TEXT("photo")){
                 FScreenshotRequest::RequestScreenshot(Directory/(FPaths::MakeValidFileName(Arg)+TEXT(".png")),false,false);Idle=3;
             }else if(Op==TEXT("remember")){
                 Point=P->GetActorLocation();View=PC->GetControlRotation();Longitude=UI.Camera.Lon;
-                Span=P->MapSpan;MapOrigin=P->MapCenter;Volume=UI.Volume;
+                Span=P->MapSpan;MapOrigin=P->MapCenter;Volume=UI.Volume;GlobeZoom=UI.Zoom;
                 Ammo=S.Ammo.IsValidIndex(S.Weapon)?P->CurrentMagazine():0;
             }else if(Op==TEXT("fixture")){
                 if(Arg==TEXT("kit")){S.Scrap=400;S.Gold=120;S.Meds=3;for(const auto& Item:W.Supplies)S.Inventory.Add(Item.Id,50);P->TestInvincible=true;}
@@ -182,6 +186,9 @@ namespace
                 else if(Arg==TEXT("defaults"))OK=PC->GamepadLookSpeed==120&&FMath::IsNearlyEqual(PC->GamepadDeadZone,.18f)&&!PC->bInvertGamepadY&&!PC->bToggleGamepadAim&&PC->GameplayLayout.Find(0)==0;
                 else if(Arg==TEXT("free"))OK=S.FreeRoam;
                 else if(Arg==TEXT("guided"))OK=!S.FreeRoam;
+                else if(Arg==TEXT("globe-in"))OK=UI.Zoom>GlobeZoom;
+                else if(Arg==TEXT("globe-out"))OK=UI.Zoom<GlobeZoom;
+                else if(Arg==TEXT("quiet-menus"))OK=ETMix::Value(ETMix::Narration)==0;
                 else if(Arg==TEXT("zoom"))OK=P->MapSpan<Span;
                 else if(Arg==TEXT("pan"))OK=FVector2D::Distance(MapOrigin,P->MapCenter)>10.;
                 else if(Arg==TEXT("pin"))OK=S.MapPins.IsValidIndex(S.TrackedPin);

@@ -25,9 +25,11 @@
 
 // Runs only with a named test route and a separate Unreal user directory.
 namespace ETWatershed { void Trial(AETWorld&,AETCharacter&,const FString&); }
+void ETInfestedChecks(AETWorld&,AETCharacter&);
 void ETWake::Trial(AETWorld& W,AETCharacter& P) {
     static bool Ran=false;if(Ran||W.WakeLayout==INDEX_NONE||!P.Controller)return;
     FString Route;FParse::Value(FCommandLine::Get(),TEXT("ETWakeTest="),Route);
+    if(Route==TEXT("infested-features")){::ETInfestedChecks(W,P);return;}
     if(Route.StartsWith(TEXT("watershed-"))){ETWatershed::Trial(W,P,Route);return;}
     if(Route.StartsWith(TEXT("cityscape-"))){ETCityscape::Trial(W,P,Route);return;}
     if(Route.StartsWith(TEXT("rail-"))){ETRailCampaignTrial::Run(W,P,Route);return;}

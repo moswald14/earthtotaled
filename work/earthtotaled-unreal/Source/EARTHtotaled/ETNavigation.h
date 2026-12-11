@@ -7,6 +7,8 @@ namespace ETNav
     constexpr double DistrictSpacing=160000.;
     constexpr double MinSpan=11000., MaxSpan=3200000.;
     constexpr int32 MaxPins=32;
+    void SetSettlementEdition(int Seed,int Edition);
+    FVector2D TownOrigin(FIntPoint Cell);
     // Signed lane loss for each two-metre highway slab, stable across streaming boundaries.
     inline int HighwayDamage(uint32 Seed,int Axis,int Cell,int Corridor) {
         const int Group=FMath::FloorToInt(Cell/64.),Local=Cell-64*Group;

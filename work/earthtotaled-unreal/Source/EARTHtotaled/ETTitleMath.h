@@ -15,6 +15,10 @@ namespace ETTitle
         double Value=std::fmod(Longitude+180.,360.);
         return (Value<0?Value+360.:Value)-180.;
     }
+    inline int Threat(Geo P){
+        const double Signal=std::sin(2.*P.Lat*Rad+.4)*std::cos(P.Lon*2.*Rad)+.38*std::cos((3.*P.Lon-P.Lat)*Rad);
+        return Signal>.54?2:Signal>-.32?1:0;
+    }
     inline bool Valid(Geo P) {return std::isfinite(P.Lat)&&std::isfinite(P.Lon)&&P.Lat>=-80&&P.Lat<=80&&P.Lon>=-180&&P.Lon<=180;}
     inline Projection Project(Geo P,Geo Camera) {
         const double L=Wrap(P.Lon-Camera.Lon)*Rad,A=P.Lat*Rad,C=Camera.Lat*Rad;

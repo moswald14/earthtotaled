@@ -79,14 +79,15 @@ void AETWorld::TickWarFronts(AETCharacter* P,float Delta)
         auto Spawn=[&](int Slot,bool Bug,FVector2D Spot,bool Guard) {
             if(FVector2D::DistSquared(XY,Spot)>FMath::Square(15900.)) return;
             auto* Tile=Regions.FindRef({FMath::FloorToInt32(Spot.X/RegionSize),FMath::FloorToInt32(Spot.Y/RegionSize)});
-            if(!Tile||Tile->Stage<6) return;
+            if(!Tile||!Tile->TerrainGrid) return;
             const FString Key=S.Id()+FString::Printf(TEXT("/%d"),Slot);
             if(IsValid(FrontUnits.FindRef(Key))||State->FrontLosses.FindRef(Key)>State->Elapsed) return;
             const TCHAR* Kind=Bug?(Guard?TEXT("bulwark"):Slot%3==0?TEXT("spitter"):TEXT("runner")):TEXT("robot");
             if(Bug&&!Guard&&ThreatTier()>=2&&Slot%3==2) Kind=TEXT("skimmer");
             // Never muster on an excavated opening, on a roof, or inside a survivor's building.
-            for(int Try=0;Try<4;++Try) {
-                const auto At=Spot+S.Inward*(Try*190.);
+            if(Bug&&Slot>=10&&Slot<13)Kind=TEXT("worker");
+            for(int Try=0;Try<8;++Try) {
+                const auto At=Spot+S.Inward*(Try%4*190.)+S.Along*(Try/4*430.);
                 const auto Ground=FVector(At,SurfaceHeight(At.X,At.Y));
                 FHitResult Floor; FCollisionQueryParams Q(SCENE_QUERY_STAT(ETFrontMuster),false);
                 if(!GetWorld()->LineTraceSingleByChannel(Floor,Ground+FVector(0,0,300),Ground-FVector(0,0,155),ECC_Visibility,Q)||
@@ -101,6 +102,10 @@ void AETWorld::TickWarFronts(AETCharacter* P,float Delta)
             Spawn(I,S.Bug,Lane+S.Along*(650+I*230),false);
             Spawn(3+I,!S.Bug,Lane-S.Along*(725-I*140),false);
             Spawn(6+I,S.Bug,S.At(I?2270:-2160,-2950),true);
+        }
+        if(S.Bug)for(int I=0;I<8;++I){
+            const double Angle=I*2.39996;
+            Spawn(10+I,true,S.At(FMath::Cos(Angle)*(I<3?1750:2700),-1100+FMath::Sin(Angle)*1960),I==7);
         }
         Spawn(BugPush?8:9,BugPush,S.Exit+S.Inward*(3350.+Shift)+S.Along*(BugPush==S.Bug?1150.:-1080.),false);
     });

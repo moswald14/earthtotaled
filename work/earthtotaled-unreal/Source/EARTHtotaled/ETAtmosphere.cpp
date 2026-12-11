@@ -123,13 +123,13 @@ void AETWorld::UpdateAtmosphereAudio(float Delta,bool Immediate)
     const int32 Track=MusicFor(P->GetActorLocation());
     const float Duck=HasSubtitle()?.22f:P->CombatTime>0||P->AlertCaptionTime>0?.35f:P->Panel.IsEmpty()?1.f:.65f;
     for(int32 I=0;I<Music.Num();++I) {
-        const float Target=!P->IsTitleContext()&&I==Track&&!State->MusicMuted?State->MusicVolume*.01f*Duck:0;
+        const float Target=!P->IsTitleContext()&&I==Track&&!State->MusicMuted?State->MusicVolume*.01f*Duck*ETMix::Gain(ETMix::Music):0;
         Music[I]->SetVolumeMultiplier(Immediate?Target:FMath::FInterpTo(Music[I]->VolumeMultiplier,Target,Delta,.65f));
     }
     const float Outside=Sheltered?.23f:1.f, Menu=P->IsTitleContext()?0.f:P->Panel.IsEmpty()?1.f:.5f;
     const float Levels[]={Weather.Rainfall*.75f,(.12f+Weather.Wind*.48f)};
     for(int32 I=0;I<WeatherAudio.Num();++I) {
-        const float Target=State->WeatherVolume*.01f*Outside*Menu*Levels[I];
+        const float Target=ETMix::Gain(ETMix::Environment)*State->WeatherVolume*.01f*Outside*Menu*Levels[I];
         WeatherAudio[I]->SetVolumeMultiplier(Immediate?Target:FMath::FInterpTo(WeatherAudio[I]->VolumeMultiplier,Target,Delta,2.f));
         // UE's live filter setters only update active sounds. Retain the same settings
         // on the component so a virtualized/restarted loop also resumes muffled indoors.

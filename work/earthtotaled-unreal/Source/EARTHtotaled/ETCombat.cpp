@@ -53,7 +53,7 @@ UAudioComponent* AETWorld::EnemyAlert(AETAgent& Agent,bool AgainstPlayer)
     UAudioComponent* Playing=nullptr;
     if(State->AlertVolume>0)
         if(auto* Cue=Sounds.FindRef(Voice->Cue))
-            Playing=UGameplayStatics::SpawnSoundAtLocation(this,Cue,At,FRotator::ZeroRotator,FMath::Clamp(State->AlertVolume,0,100)*.01f,1.f,0,AlertAttenuation);
+            Playing=UGameplayStatics::SpawnSoundAtLocation(this,Cue,At,FRotator::ZeroRotator,FMath::Clamp(State->AlertVolume,0,100)*.01f*ETMix::Gain(ETMix::Combat),1.f,0,AlertAttenuation);
     // Keep a readable line when several units acquire targets in the same frame.
     if(State->AlertCaptions&&(P->AlertCaptionTime<=0||(AgainstPlayer&&!P->CaptionThreat)||
        (AgainstPlayer==P->CaptionThreat&&P->AlertCaptionTime<.55f))) {

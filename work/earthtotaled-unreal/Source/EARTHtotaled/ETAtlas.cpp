@@ -1,4 +1,5 @@
 #include "ETWakeVehicle.h"
+#include "ETTownPlacement.h"
 #include "ETWake.h"
 #include "ETGame.h"
 #include "ETGamepad.h"
@@ -82,13 +83,13 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
     const double Unit=Chart.Span<40000?5000:Chart.Span<110000?10000:Chart.Span<230000?25000:50000;
     for(double X=FMath::CeilToDouble(Box.Min.X/Unit)*Unit;X<Box.Max.X;X+=Unit) Stroke({X,Box.Min.Y},{X,Box.Max.Y},Grid);
     for(double Y=FMath::CeilToDouble(Box.Min.Y/Unit)*Unit;Y<Box.Max.Y;Y+=Unit) Stroke({Box.Min.X,Y},{Box.Max.X,Y},Grid);
-    const auto Here=FVector2D(P->GetActorLocation()); const auto Home=ETNav::District(Here);
+    const auto Here=FVector2D(P->GetActorLocation()); const auto Home=ETNav::NearestTown(Here);
     const auto City=ETNav::Refuge(Home),Tracked=S.MapPins.IsValidIndex(S.TrackedPin)?S.MapPins[S.TrackedPin]:City;
     const auto From=ETNav::District(Box.Min),To=ETNav::District(Box.Max);
     const bool Overview=!Small&&Chart.Span>450000;
     const FLinearColor Lot(.25,.30,.237),Town(.084,.116,.095);
     for(int Y=From.Y;Y<=To.Y;++Y) for(int X=From.X;X<=To.X;++X) {
-        const FIntPoint Cell(X,Y); const FVector2D C(X*ETNav::DistrictSpacing,Y*ETNav::DistrictSpacing);
+        const FIntPoint Cell(X,Y);if(!ETNav::TownSize(Cell))continue; const auto C=ETNav::TownOrigin(Cell);
         const bool Shelter=Cell==FIntPoint::ZeroValue; const double Edge=Shelter?15900.:22400.;
         if(!Box.Intersect(FBox2D(C-FVector2D(Edge),C+FVector2D(Edge,24000)))) continue;
         Block(C-FVector2D(Edge),C+FVector2D(Edge),Town);
@@ -290,7 +291,7 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
         }
     }
     if(!Small&&!Overview) for(int Y=From.Y;Y<=To.Y;++Y) for(int X=From.X;X<=To.X;++X) {
-        const FIntPoint Cell(X,Y); if(Cell!=Home) Marker(ETNav::Refuge(Cell),true,false,P->World->TownStatus(Cell));
+        const FIntPoint Cell(X,Y); if(Cell!=Home&&ETNav::TownSize(Cell)) Marker(ETNav::Refuge(Cell),true,false,P->World->TownStatus(Cell));
     }
     FVector WatchGoal;FString WatchLabel;if(ETWatershed::WatchTarget(W,P->GetActorLocation(),WatchGoal,WatchLabel))Marker(FVector2D(WatchGoal),true,false,WatchLabel);
     if(!Overview) Marker(City,true,true,Small?FString(ETNav::RefugeName(Home)):P->World->TownStatus(Home));
@@ -312,7 +313,12 @@ void AETHUD::DrawChart(AETCharacter* P,const ETNav::FChart& Chart,bool Small)
     for(int I=0;I<S.MapPins.Num();++I) Marker(S.MapPins[I],false,I==S.TrackedPin,ETCityscape::PinLabel(S.MapPins[I],I,S.Seed,S.RailSeed()));
     const auto PlayerPos=Chart.Plot(Here);
     if(FBox2D(Screen.Min+FVector2D(9*U),Screen.Max-FVector2D(9*U)).IsInsideOrOn(PlayerPos))
-        Arrow(*this,PlayerPos,FVector2D(FRotator(0,P->GetControlRotation().Yaw,0).Vector()),Small?8*U:10*U,Ink);
+    {
+        const auto Facing=FVector2D(FRotator(0,P->GetControlRotation().Yaw,0).Vector());
+        Arrow(*this,PlayerPos,Facing,Small?12*U:16*U,FLinearColor(.035,.055,.065));
+        Arrow(*this,PlayerPos,Facing,Small?9*U:12*U,FLinearColor(1,.75,.22));
+        if(!Small)Text(TEXT("YOU"),PlayerPos.X+16*U,PlayerPos.Y-10*U,FLinearColor(1,.88,.55),.85f*U);
+    }
 }
 
 void AETHUD::DrawNavigation(AETCharacter* P)
@@ -322,7 +328,7 @@ void AETHUD::DrawNavigation(AETCharacter* P)
     const float W=SW>=1440?FMath::Clamp(SW-990.f,290.f,505.f*U):FMath::Clamp(SW*.4f,248.f,430.f*U);
     const float Y=SW>=1440?18:139,Mid=SW*.5f,Left=Mid-W*.5f;
     const FVector2D Here(P->GetActorLocation()); const auto& S=*P->World->State;
-    const auto Cell=ETNav::District(Here); const auto City=ETNav::Refuge(Cell);
+    const auto Cell=ETNav::NearestTown(Here); const auto City=ETNav::Refuge(Cell);
     const double Heading=FMath::Fmod(FRotator::ClampAxis(P->GetControlRotation().Yaw+90),360.);
     DrawRect(Panel,Left,Y,W,69*U);
     for(int Degree=0;Degree<360;Degree+=15) {
@@ -374,7 +380,7 @@ void AETHUD::DrawAtlas(AETCharacter* P)
 {
     const FVector2D View(Canvas->SizeX,Canvas->SizeY); const auto Chart=ETNav::Atlas(View,P->MapCenter,P->MapSpan);
     const float U=Chart.Position.Y/64.;
-    const auto& S=*P->World->State; const FVector2D Here(P->GetActorLocation()); const auto Cell=ETNav::District(Here);
+    const auto& S=*P->World->State; const FVector2D Here(P->GetActorLocation()); const auto Cell=ETNav::NearestTown(Here);
     const bool Pinned=S.MapPins.IsValidIndex(S.TrackedPin);
     const auto Dest=Pinned?S.MapPins[S.TrackedPin]:ETNav::Refuge(Cell);
     const FString Route=Pinned?ETCityscape::PinLabel(S.MapPins[S.TrackedPin],S.TrackedPin,S.Seed,S.RailSeed()):ETNav::RefugeName(Cell);

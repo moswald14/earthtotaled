@@ -68,7 +68,8 @@ namespace ETWatershed
             const FProperty* Field=FindFProperty<FProperty>(UETSave::StaticClass(),FName(Key));
             if(Field)Same&=Field->Identical_InContainer(W.State,Original.Get());
         }
-        Check(W.HadSave&&!W.Watershed.Active()&&W.State->WatershedWatch==0&&W.State->RailSeed()==Original->RailSeed(),TEXT("Copied survivor loads with the original ground and track survey"));
+        Check(W.HadSave&&W.Watershed.Active()==(Original->WatershedEdition==1)&&W.State->WatershedWatch==Original->WatershedWatch&&W.State->RailSeed()==Original->RailSeed(),TEXT("Copied survivor loads with the original ground, station watch and track survey"));
+        Check(W.State->InfestedEdition==Original->InfestedEdition&&W.State->OwnsBorer&&W.State->OwnsJet,TEXT("Historical survivors retain both powered tools and their own settlement layout"));
         Check(Same&&W.State->Wake.Chapter==Original->Wake.Chapter&&W.State->Conquest.Active==Original->Conquest.Active,
             FString::Printf(TEXT("Restored legacy quest, campaign, supplies, buildings and terrain edits / %d round cuts, %d structures"),W.State->BoreCuts.Num(),W.State->Builds.Num()));
         Finished=true;Record(Good?TEXT("COMPLETE PASS"):TEXT("COMPLETE FAIL"));Original.Reset();FPlatformMisc::RequestExitWithStatus(false,Good?0:2);

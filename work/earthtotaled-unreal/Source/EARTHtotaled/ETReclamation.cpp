@@ -1,10 +1,12 @@
 #include "ETGame.h"
+#include "ETTownPlacement.h"
 #include "ETAgentMovement.h"
 #include "ETConquest.h"
 #include "ETCityBattle.h"
 #include "ETCityWorks.h"
 #include "ETCommandUI.h"
 #include "ETTerrainMath.h"
+#include "ETSettlementMuster.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Components/TextRenderComponent.h"
@@ -18,12 +20,15 @@ namespace {
 }
 int AETWorld::TownPopulation(FIntPoint Cell,int Wave) const
 {
-    if(Cell==FIntPoint::ZeroValue) return 0;
+    if(Cell==FIntPoint::ZeroValue||(Cell.Y!=-100000&&!ETNav::TownSize(Cell))) return 0;
+    const auto* Existing=State->Towns.Find(Cell);
+    if(Existing&&Existing->InfestationSize>0)return Existing->InfestationSize;
     const uint32 H=SeedFor(Cell,9301);
     const int Site=State->Conquest.Active?ETConquest::Site(Cell):INDEX_NONE;
     const bool CampaignCity=Site>0;
-    if(!CampaignCity&&!Wave&&FMath::Abs(Cell.X)+FMath::Abs(Cell.Y)>1&&H%4==0) return 0;
-    const int Population=5+int(H%4)+FMath::Min(Wave,3);
+    if(!State->InfestedEdition&&!CampaignCity&&!Wave&&FMath::Abs(Cell.X)+FMath::Abs(Cell.Y)>1&&H%4==0) return 0;
+    int Held=0;for(const auto& Town:State->Towns)if(Town.Value.Claimed)++Held;
+    const int Population=State->InfestedEdition?FMath::Min(26,12+int(H%7)+FMath::Min(Held,6)+State->RegionThreat()+FMath::Min(Wave,3)):5+int(H%4)+FMath::Min(Wave,3);
     return ETConquest::DefenseCount(*State,Site,Population);
 }
 int AETWorld::TownRemaining(FIntPoint Cell) const
@@ -43,7 +48,7 @@ FString AETWorld::TownStatus(FIntPoint Cell) const
 FVector AETWorld::TowerLocation(FIntPoint C) const
 {
     if(const auto* Cached=TowerCache.Find(C)) return *Cached;
-    const auto Center=FVector2D(C)*ETNav::DistrictSpacing;
+    const auto Center=ETNav::TownOrigin(C);
     FRandomStream R(SeedFor(C,713)); const double Az=R.FRandRange(0.f,2.f*PI);
     FVector Best(Center, -1.e12); double Score=-1.e12;
     for(int I=0;I<32;++I) {
@@ -63,6 +68,7 @@ void AETRegion::AddTownLandmarks()
 {
     const FVector Center=GetActorLocation()+FVector(16000,16000,0);
     const auto Cell=ETNav::District(FVector2D(Center));
+    if(!ETNav::TownSize(Cell))return;
     auto Owns=[&](FVector P){return Coord==FIntPoint(FMath::FloorToInt(P.X/AETWorld::RegionSize),FMath::FloorToInt(P.Y/AETWorld::RegionSize));};
     FVector Board(ETNav::Refuge(Cell)+FVector2D(640,-150),0); Board.Z=World->SurfaceHeight(Board.X,Board.Y);
     if(Owns(Board)) if(auto* B=World->Item(Prefix(Cell)+TEXT("board"),TEXT("townboard"),TEXT("Read settlement board"),Board)) {
@@ -81,6 +87,11 @@ void AETRegion::AddTownLandmarks()
             Text->SetText(FText::FromString(ETConquest::Name(Site)));
         }
     }
+    const auto BellXY=ETNav::Refuge(Cell)+FVector2D(425,325);
+    const FVector BellAt(BellXY,World->SurfaceHeight(BellXY.X,BellXY.Y));
+    if(Owns(BellAt))if(auto* Bell=World->Item(Prefix(Cell)+TEXT("bell"),TEXT("reclamation-bell"),TEXT("Ring the Reclamation Bell"),BellAt)){
+        Bell->Destination=FVector(Cell.X,Cell.Y,0);Residents.Add(Bell);
+    }
     const auto Tower=World->TowerLocation(Cell);
     if(Owns(Tower)) {
         if(auto* Tap=World->Item(Prefix(Cell)+TEXT("tap"),TEXT("tower"),TEXT("Draw water from the hill cistern"),Tower)) {
@@ -95,7 +106,7 @@ void AETWorld::WalkerFell(AETAgent* A)
     if(State->Conquest.MarchTo>=0&&ETConquest::Cell(State->Conquest.MarchTo)==A->TownCell)
         State->Conquest.WalkerPositions.Remove(A->TownIndex);
     T.Dead|=1<<A->TownIndex; TownUnits.Remove(A->Id);
-    if(TownRemaining(A->TownCell)) return;
+    if(TownRemaining(A->TownCell)) {Save();return;}
     T.Claimed=true; T.Upkeep=State->Elapsed+Shift;
     if(ETConquest::TrySecure(*this,ETConquest::Site(A->TownCell)))return;
     Say(TEXT("Town reclaimed. The refuge keeper has reopened trade. Use the settlement board to secure it."));
@@ -116,7 +127,7 @@ void AETWorld::TickTowns(AETCharacter* P,float D)
     ETCommandUI::WatchPosition(*P,Here);
     const auto Cell=ETNav::District(FVector2D(Here));
     if(Cell==FIntPoint::ZeroValue) return;
-    const FVector2D Base=FVector2D(Cell)*ETNav::DistrictSpacing;
+    const FVector2D Base=ETNav::TownOrigin(Cell);
     if(FVector2D::Distance(FVector2D(Here),Base)>28800&&!ETWatch::ObservesBattle(*this,ETConquest::Site(Cell),*P)) return;
     auto* Existing=State->Towns.Find(Cell);
     if(!Existing&&!TownPopulation(Cell)) return;
@@ -130,15 +141,13 @@ void AETWorld::TickTowns(AETCharacter* P,float D)
     }
     ETConquest::CommitDefense(*State,ETConquest::Site(Cell));
     const int Quota=TownPopulation(Cell,T.Wave);
-    const FVector2D Refuge=ETNav::Refuge(Cell);
+    if(State->InfestedEdition&&T.InfestationSize==0)T.InfestationSize=Quota;
+    int SpawnBudget=3;
     for(int I=0;I<Quota;++I) {
         if(T.Dead&(1<<I)) continue;
         const FString Id=Prefix(Cell)+FString::Printf(TEXT("%d/%d"),T.Wave,I);
         if(TownUnits.FindRef(Id).IsValid()) continue;
-        FRandomStream R(SeedFor(Cell,9830+I+T.Wave*17));
-        const double X=I%2?3200.:-3200.,Y=I<4?R.FRandRange(3500.f,6600.f):R.FRandRange(-5000.f,3200.f);
-        FVector Spawn(Base+FVector2D(X+R.FRandRange(-200.f,200.f),Y),0);
-        if(T.Wave) Spawn=FVector(Refuge+FVector2D(X,Y*.45),0);
+        FVector Spawn=ETMuster::Position(*this,Cell,T.Wave,I);
         const FVector Usual=Spawn;
         if(State->Conquest.MarchTo>=0&&State->Conquest.MarchLeft<=0&&ETConquest::Cell(State->Conquest.MarchTo)==Cell)
             if(const auto* Last=State->Conquest.WalkerPositions.Find(I))Spawn=*Last;
@@ -156,6 +165,7 @@ void AETWorld::TickTowns(AETCharacter* P,float D)
         auto* A=GetWorld()->SpawnActor<AETAgent>(Spawn,FRotator::ZeroRotator); if(!A) continue;
         A->TownCell=Cell; A->TownIndex=I; A->SetOwner(Region); A->Configure(this,Id,TEXT("walker"));
         Region->Residents.Add(A);TownUnits.Add(Id,A);
+        if(--SpawnBudget==0)break;
     }
 }
 void AETWorld::TownFortifications(FIntPoint Cell,int Tier,bool Repair)

@@ -18,6 +18,8 @@ void AETWorld::LoadExpansion()
         W.Damage=O->GetNumberField(TEXT("damage")); W.Rate=O->GetNumberField(TEXT("rate")); W.Reload=O->GetNumberField(TEXT("reload"));
         W.Spread=O->GetNumberField(TEXT("spread")); W.Pellets=O->GetIntegerField(TEXT("pellets")); W.Range=O->GetNumberField(TEXT("range"))*100; Weapons.Add(W);
     }
+    GunDropWeights.Reset();
+    for(auto V:Root->GetArrayField(TEXT("dropWeights")))GunDropWeights.Add(FMath::Max(0.,V->AsNumber()));
     for(auto V:Root->GetArrayField(TEXT("items"))) {
         auto O=V->AsObject(); FETSupply S; S.Id=O->GetStringField(TEXT("id")); S.Name=O->GetStringField(TEXT("name"));
         S.Description=O->GetStringField(TEXT("description")); S.Usable=O->GetBoolField(TEXT("usable")); Supplies.Add(S);
@@ -37,7 +39,7 @@ void AETWorld::LoadExpansion()
     for(const TCHAR* Name:{TEXT("Reload"),TEXT("Empty"),TEXT("Pickup"),TEXT("Drink"),TEXT("Craft"),TEXT("Heal"),TEXT("StepForest"),TEXT("StepCity"),TEXT("Hit"),TEXT("Robot"),TEXT("Animal"),TEXT("Switch"),TEXT("ForestDay"),TEXT("ForestNight"),TEXT("CityWind")}) {
         FString Id=Name; Sounds.Add(Id,LoadObject<USoundBase>(nullptr,*(TEXT("/Game/EARTHtotaled/Art/S_")+Id+TEXT(".S_")+Id)));
     }
-    for(const FString& Id:TArray<FString>{TEXT("BorerPulse"),TEXT("OreChime"),TEXT("JetThrust"),TEXT("ShardChirp"),TEXT("BroodCall"),TEXT("FieldLatch"),TEXT("BearHuff")}) {
+    for(const FString& Id:TArray<FString>{TEXT("BorerPulse"),TEXT("OreChime"),TEXT("JetThrust"),TEXT("ShardChirp"),TEXT("BroodCall"),TEXT("FieldLatch"),TEXT("BearHuff"),TEXT("Fire0"),TEXT("RailHorn"),TEXT("CrossingBell"),TEXT("ShieldPing"),TEXT("SuitImpact")}) {
         Sounds.Add(Id,LoadObject<USoundBase>(nullptr,*(TEXT("/Game/EARTHtotaled/Art/S_")+Id+TEXT(".S_")+Id)));
     }
     for(const auto& Voice : ETCombat::Voices) {
@@ -48,7 +50,7 @@ void AETWorld::LoadExpansion()
 }
 void AETWorld::Sound(const FString& Name,float Volume,float Pitch)
 {
-    if(auto S=Sounds.FindRef(Name)) UGameplayStatics::PlaySound2D(this,S,Volume,Pitch);
+    if(auto S=Sounds.FindRef(Name)) UGameplayStatics::PlaySound2D(this,S,Volume*ETMix::Gain(ETMix::ForCue(Name)),Pitch);
 }
 void AETWorld::Loot(AETCharacter* P,const FString& Id,const FString& Table)
 {
@@ -112,6 +114,7 @@ void AETCharacter::CycleWeapon(int32 Direction)
 {
     if(!World||!Panel.IsEmpty()) return;
     if(Building) {do{BuildPiece=(BuildPiece+Direction+AETConstruction::Count)%AETConstruction::Count;}while(!ETWake::CanBuild(World->State->Wake,BuildPiece));RefreshBuild();return;}
+    if(Scoped()&&Aiming){ScopeStep=FMath::Clamp(ScopeStep+Direction,0,3);return;}
     if(ETWake::BugPack(*this)||Ride())return;
     const auto& S=*World->State;const int Frames=World->Weapons.Num(),Count=Frames+S.Relics.Num();
     const int Current=S.Relics.IsValidIndex(S.EquippedRelic)?Frames+S.EquippedRelic:S.Weapon;

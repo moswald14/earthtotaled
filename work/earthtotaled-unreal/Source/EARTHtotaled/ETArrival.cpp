@@ -73,7 +73,7 @@ void AETCharacter::TickArrival()
                 const int SampleRate=*Info.pSamplesPerSec,Channels=*Info.pChannels;
                 Voice->SetSampleRate(SampleRate);Voice->NumChannels=Channels;Voice->Duration=float(Info.SampleDataSize)/(SampleRate*Channels*2);
                 Voice->QueueAudio(Info.SampleDataStart,Info.SampleDataSize);
-                FlightAudio=UGameplayStatics::SpawnSound2D(this,Voice,.88f);
+                FlightAudio=UGameplayStatics::SpawnSound2D(this,Voice,.88f*ETMix::Gain(ETMix::Dialogue));
             }
         }
     }
@@ -101,13 +101,13 @@ void AETCharacter::FinishArrival()
     if(FlightCamera){FlightCamera->Destroy();FlightCamera=nullptr;}
     Panel=TEXT("handoff");ClosePanel();
     if(World->Watershed.Active()&&S.WatershedWatch==0){
-        S.WatershedWatch=1;World->Say(TEXT("I am going to require a gun / defend Shelter 09 from three Drained"));
-        World->QueueWords(TEXT("Nora"),TEXT("Drained at the south gate. Clear the street, then bring the train back online."));World->Save();
+        S.WatershedWatch=1;World->Say(S.FreeRoam?TEXT("Drifter ready / ride the freight, scavenge, or defend the south gate for water"):TEXT("I am going to require a gun / defend Shelter 09 from three Drained"));
+        World->QueueWords(TEXT("Nora"),TEXT("Drained at the south gate. The through train is running. If you can, clear the street and reset our station breaker."));World->Save();
     }else if(S.FreeRoam){
         World->Say(TEXT("Drifter .44 ready   /   E to salvage or fell a tree   /   K skills   F3 listen"));
         World->Speak(TEXT("wakefieldstart"));
     }else {
-        World->Say(TEXT("I am going to require a gun   /   Drifter .44 issued. G equips the trench borer."));
+        World->Say(TEXT("I am going to require a gun   /   Drifter .44 issued. Take the survey commission to earn the trench borer."));
         World->Speak(TEXT("wakefirstwatch"));
     }
 }

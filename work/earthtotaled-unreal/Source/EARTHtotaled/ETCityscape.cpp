@@ -1,4 +1,5 @@
 #include "ETCityscape.h"
+#include "ETTownPlacement.h"
 #include "ETGame.h"
 #include "ETConquest.h"
 #include "ETRailDistricts.h"
@@ -89,7 +90,7 @@ namespace ETCityscape
         static int32 LastSeed=0;
         if(LastSeed!=RailSeed||Addresses.Num()>256){Addresses.Reset();LastSeed=RailSeed;}
         if(const auto* Found=Addresses.Find(Cell)) return *Found;
-        const FVector2D Center=FVector2D(Cell)*ETNav::DistrictSpacing;
+        const FVector2D Center=ETNav::TownOrigin(Cell);
         // All parcels front the last public cross street, away from the quarter, refuge and highway.
         const double Lots[]={-7500.,11200.,-12800.,15700.};
         FVector2D Best;double Farthest=-1.;
@@ -108,7 +109,8 @@ namespace ETCityscape
     bool OnCivicGround(FVector2D XY,int32 Seed,int32 RailSeed,double Margin)
     {
         const auto Cell=ETNav::District(XY);
-        const auto Local=XY-FVector2D(Cell)*ETNav::DistrictSpacing;
+        if(ETNav::TownSize(Cell)<3)return false;
+        const auto Local=XY-ETNav::TownOrigin(Cell);
         if(FMath::Abs(Local.Y+24000.)>2600.+Margin||Local.X< -17400.-Margin||Local.X>20300.+Margin) return false;
         const auto Kind=Plan(Cell,Seed).Venue;
         if(Kind==V::None) return false;
@@ -205,6 +207,7 @@ namespace ETCityscape
         auto& W=*R.World;
         const auto Corner=FVector2D(R.Coord)*AETWorld::RegionSize;
         const auto Cell=ETNav::District(Corner+FVector2D(AETWorld::RegionSize*.5));
+        if(ETNav::TownSize(Cell)<3)return;
         const auto Kind=Plan(Cell,W.State->Seed).Venue;
         if(Kind==V::None) return;
         const auto XY=Address(Cell,W.State->RailSeed());

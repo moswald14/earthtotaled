@@ -8,6 +8,7 @@
 
 void AETCharacter::JumpPress()
 {
+    if(Cycling())return;
     if(Ride()){LiftHeld=true;return;}
     if(!Panel.IsEmpty()||Climbing||JumpHeld) return;
     auto* Move=GetCharacterMovement();
@@ -19,7 +20,7 @@ void AETCharacter::JumpPress()
     AirJumpSpent=true;
     Move->Velocity.Z=Move->JumpZVelocity;
     FallSpeed=0;
-    if(World) World->Sound(TEXT("JetThrust"),.23f,1.6f);
+    if(World) World->Sound(TEXT("JetThrust"),.09f,1.6f);
 }
 void AETCharacter::JumpRelease()
 {
@@ -35,16 +36,18 @@ void AETCharacter::TickJet(float D)
         Fuel=FMath::Min(100.f,Fuel+24.f*D);
         if(Fuel>0) FuelLocked=false;
     }
-    Jetting=JumpHeld&&ThrustArmed&&AirJumpSpent&&JumpHeldTime>.25f&&!Climbing&&Move->IsFalling()&&!FuelLocked&&Fuel>0;
+    Jetting=World->State->OwnsJet&&JumpHeld&&ThrustArmed&&AirJumpSpent&&JumpHeldTime>.25f&&!Climbing&&Move->IsFalling()&&!FuelLocked&&Fuel>0;
     if(Jetting) {
         JetUsed=true;
         Move->Velocity.Z=FMath::Min(770.,Move->Velocity.Z+2450.*D);
-        Move->AirControl=.65f;
+        Move->AirControl=.69f;
+        if(Move->GetCurrentAcceleration().SizeSquared2D()>1.&&Move->Velocity.Size2D()<Move->MaxWalkSpeed*1.18f)
+            Move->Velocity+=Move->GetCurrentAcceleration().GetSafeNormal2D()*145.f*D;
         FallSpeed=FMath::Min(0.,Move->Velocity.Z);
         Fuel=FMath::Max(0.f,Fuel-12.5f*D);
         FuelLocked=Fuel<=0;
         JetSoundTime-=D;
-        if(JetSoundTime<=0) {World->Sound(TEXT("JetThrust"),.46f,FMath::Lerp(.88f,1.08f,Fuel/100)); JetSoundTime=.58f;}
+        if(JetSoundTime<=0) {World->Sound(TEXT("JetThrust"),.17f,FMath::Lerp(.88f,1.08f,Fuel/100)); JetSoundTime=.58f;}
     } else {
         Move->AirControl=.25f;
         if(JetUsed&&Move->IsFalling()&&Move->Velocity.Z<-220) {Move->Velocity.Z=-220; FallSpeed=-220;}

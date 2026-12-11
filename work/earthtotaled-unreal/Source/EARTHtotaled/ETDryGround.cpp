@@ -72,7 +72,7 @@ void AETWorld::DrySeasonMigration(){
 }
 double AETWorld::DryDepth(double X,double Y) const {
     const auto District=ETNav::District({X,Y});
-    const FVector2D Town(District.X*ETNav::DistrictSpacing,District.Y*ETNav::DistrictSpacing);
+    const auto Town=ETNav::TownOrigin(District);
     const double Bounds=FVector2D::DistSquared({X,Y},Town);
     if(Bounds<31000.*31000.)return 0;
     double Stream,Lake;ETField::Basin({X,Y},State->Seed,Stream,Lake,State->NaturalWorld);

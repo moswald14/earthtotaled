@@ -1,4 +1,5 @@
 #include "ETGame.h"
+#include "ETTownPlacement.h"
 #include "ETCommandUI.h"
 #include "ETPlayerController.h"
 #include "ETRing.h"
@@ -146,7 +147,7 @@ void AETCharacter::UseMapPoint(FVector2D Pixel,const ETNav::FChart& Chart,bool P
         const double D=FVector2D::Distance(Chart.Plot(S->MapPins[I]),Pixel);
         if(D<Best){Found=I;Best=D;}
     }
-    const auto WorldPoint=Chart.WorldAt(Pixel); const auto SelectedCity=ETNav::District(WorldPoint);
+    const auto WorldPoint=Chart.WorldAt(Pixel); const auto SelectedCity=ETNav::NearestTown(WorldPoint);
     const auto Refuge=ETNav::Refuge(SelectedCity);
     const double RefugeDistance=FVector2D::Distance(Pixel,Chart.Plot(Refuge));
     bool AtRefuge=RefugeDistance<Best;
@@ -169,7 +170,7 @@ void AETCharacter::UseMapPoint(FVector2D Pixel,const ETNav::FChart& Chart,bool P
     if(Chart.Span<=85000&&ETCityscape::Plan(SelectedCity,S->Seed).Venue!=ETCityscape::EVenue::None)
         Consider(ETCityscape::Address(SelectedCity,S->RailSeed()));
     if(Found!=INDEX_NONE) S->TrackedPin=Found;
-    else if(AtRefuge&&SelectedCity==ETNav::District(FVector2D(GetActorLocation()))) S->TrackedPin=INDEX_NONE;
+    else if(AtRefuge&&SelectedCity==ETNav::NearestTown(FVector2D(GetActorLocation()))) S->TrackedPin=INDEX_NONE;
     else if(!Place&&!AtRefuge&&!Landmark.IsSet()) return;
     else if(S->MapPins.Num()<ETNav::MaxPins) S->TrackedPin=S->MapPins.Add(InWorld(AtRefuge?Refuge:Landmark.Get(WorldPoint)));
     else {MapMessage=TEXT("Pin list is full. Select a pin and press Delete to make room."); return;}
@@ -195,7 +196,7 @@ void AETCharacter::MapCommand(FKey Key,FVector2D Viewport)
         MapCenter=ETRing::CityStation(Closest); MapSpan=FMath::Max(19000.,20500.*Chart.Size.Y/Chart.Size.X);
     }
     else if(Key==EKeys::C) {
-        const auto City=ETNav::Refuge(ETNav::District(Here)),Gap=(Here-City).GetAbs();
+        const auto City=ETNav::Refuge(ETNav::NearestTown(Here)),Gap=(Here-City).GetAbs();
         MapCenter=(City+Here)*.5; MapSpan=FMath::Clamp(FMath::Max3(24000.,Gap.Y*1.45,Gap.X*1.45*Chart.Size.Y/Chart.Size.X),ETNav::MinSpan,ETNav::MaxSpan);
         S->TrackedPin=INDEX_NONE; World->Save();
     } else if(Key==EKeys::Delete&&S->MapPins.IsValidIndex(S->TrackedPin)) {

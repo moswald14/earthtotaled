@@ -231,6 +231,17 @@ bool UETGeology::RemainingOre(const FVein& Vein,FVector From,FVector& Target) co
     }
     return Best<DBL_MAX;
 }
+int32 UETGeology::BottleAquifer(FVector Intake,double Reach)
+{
+    if(!World||!World->State||!World->Watershed.Active()||Reach<=0||Reach>1800)return 0;
+    FVector Relative=Intake;Relative.Z-=World->SurfaceHeight(Intake.X,Intake.Y);
+    for(int I=0;I<3;++I){
+        const auto Id=FString::Printf(TEXT("watershed-aquifer-%d"),I);
+        if(World->State->Consumed.Contains(Id)||FVector::DistSquared(Relative,World->Watershed.Pocket(I))>=Reach*Reach)continue;
+        World->State->Consumed.Add(Id);return 3+I;
+    }
+    return 0;
+}
 bool UETGeology::ExtractNear(FVector Anchor,int32& Iron,int32& Gold)
 {
     FVector Local=Anchor; Local.Z-=World->SurfaceHeight(Anchor.X,Anchor.Y);
@@ -328,11 +339,10 @@ bool UETGeology::Blast(const FHitResult& Hit,FString& Reward,bool Square,bool Re
             auto& Cracks=World->State->RockFractures.FindOrAdd(Face);++Cracks;
             if(Cracks<Passes){Reward=FString::Printf(TEXT("%s / fracture %d of %d"),Passes==3?TEXT("Basalt"):TEXT("Limestone"),Cracks,Passes);return false;}
         }
-        for(int I=0;Recover&&I<3;++I){
-            const auto Id=FString::Printf(TEXT("watershed-aquifer-%d"),I);
-            if(!World->State->Consumed.Contains(Id)&&FVector::Dist(Center,World->Watershed.Pocket(I))<PulseRadius+110.){
-                World->State->Consumed.Add(Id);World->State->Water+=3+I;Reward=FString::Printf(TEXT("Sealed aquifer / +%d water"),3+I);World->Sound(TEXT("Pickup"),.6f);break;
-            }
+        if(Recover){
+            const FVector Intake=Center+FVector(0,0,World->SurfaceHeight(Center.X,Center.Y));
+            const int Bottles=BottleAquifer(Intake,PulseRadius+110.);
+            if(Bottles){World->State->Water+=Bottles;Reward=FString::Printf(TEXT("Aquifer bottled / +%d sealed water / pocket exhausted"),Bottles);World->Sound(TEXT("Pickup"),.6f);}
         }
     }
     const FVector Reach=Square?BoxHalf+FVector(Step):FVector(PulseRadius);

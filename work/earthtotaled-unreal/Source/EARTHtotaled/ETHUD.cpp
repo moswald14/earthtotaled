@@ -198,12 +198,16 @@ void AETHUD::DrawHUD()
     DrawRect(Amber,32,SH-74,350.f*FMath::Clamp(float(S->XP)/S->NextLevelXP(),0.f,1.f),4);
     if(S->Wake.Body)Text(S->Wake.Body==ETWake::Bug?TEXT("MOLT   /   WATER INDEPENDENT"):TEXT("OVERRIDE   /   CLOSED-CYCLE FRAME"),32,SH-65,Mint,1.12f);
     else Text(FString::Printf(TEXT("WATER %d%%    %d bottles [%s]"),FMath::CeilToInt(S->Hydration),S->Water,*Hint(TEXT("H"),TEXT("D-Right"))),32,SH-65,S->Hydration<25?Amber:Mint,1.2f);
+    if(P->Cycling()||S->Exertion<98){
+        const auto Status=P->Cycling()?FString::Printf(TEXT("BICYCLE  /  rank %d  /  %.0f km/h  /  %s dismount"),FMath::Clamp(1+int(S->CycleMetres/500.f),1,6),P->GetVelocity().Size2D()*.036,*Hint(TEXT("E"),TEXT("X"))):TEXT("RUN");
+        Text(Status+FString::Printf(TEXT("  /  stamina %.0f%%"),S->Exertion),SW*.32,SH-144,Mint,.85f);
+    }
     if(S->Wake.Body!=ETWake::Bug) DrawMedkitIcon(8,SH-40,22);
     Text(S->Wake.Body==ETWake::Bug?Hint(TEXT("Survivor pack sealed   /   Tab to inspect"),TEXT("Survivor pack sealed   /   View to inspect")):FString::Printf(TEXT("WRAPPERS %d / SCRAP %d / MEDS %d [%s]"),S->Gold,S->Scrap,S->Meds,*Hint(TEXT("Q"),TEXT("D-Left"))),32,SH-36,Muted,1);
     DrawRect(FLinearColor(.012,.019,.015,.8),20,SH-135,204,29);
-    Text(FString::Printf(TEXT("JET %d%%"),FMath::RoundToInt(S->JetFuel)),30,SH-130,P->Jetting?Amber:Mint,.85f);
+    Text(S->OwnsJet?FString::Printf(TEXT("JET %d%%"),FMath::RoundToInt(S->JetFuel)):FString(TEXT("JET / WORKBENCH")),30,SH-130,P->Jetting?Amber:Mint,.85f);
     DrawRect(Muted.CopyWithNewOpacity(.4f),104,SH-121,105,4);
-    DrawRect(P->Jetting?Amber:Mint,104,SH-121,1.05f*S->JetFuel,4);
+    DrawRect(P->Jetting?Amber:Mint,104,SH-121,(S->OwnsJet?1.05f*S->JetFuel:0.f),4);
     DrawRect(FLinearColor(.012,.019,.015,.83),230,SH-135,130,29);
     Text(FString::Printf(TEXT("SUIT  %d"),FMath::CeilToInt(S->Armor)),240,SH-130,Muted,.88f);
     if(P->FieldFeedbackTime>0){
@@ -252,6 +256,12 @@ void AETHUD::DrawHUD()
     if(P->Panel.IsEmpty())
     {
         DrawNavigation(P);DrawWakeTrail(P);DrawCombat(*P);
+        if(P->Scoped()&&P->SightBlend>.7f){
+            const float X=SW*.5f,Y=SH*.5f,Radius=FMath::Min(SH,SW)*.18f;
+            for(int J=0;J<72;++J){const float A=J*UE_TWO_PI/72,B=(J+1)*UE_TWO_PI/72;DrawLine(X+Radius*FMath::Cos(A),Y+Radius*FMath::Sin(A),X+Radius*FMath::Cos(B),Y+Radius*FMath::Sin(B),Mint.CopyWithNewOpacity(.7f),1);}
+            for(int J=1;J<6;++J){float Gap=J*Radius/7;DrawLine(X-3,Y+Gap,X+3,Y+Gap,Mint,1);DrawLine(X+Gap,Y-3,X+Gap,Y+3,Mint,1);DrawLine(X-Gap,Y-3,X-Gap,Y+3,Mint,1);}
+            Text(FString::Printf(TEXT("SURVEY SCOPE / %.1fx"),90.f/(32-7*P->ScopeStep)),X+12,Y+Radius+4,Mint,.8f);
+        }
         const FLinearColor ReticleOutline(.015f,.025f,.022f,.9f);
         DrawLine(SW/2-7,SH/2,SW/2+7,SH/2,ReticleOutline,3); DrawLine(SW/2,SH/2-7,SW/2,SH/2+7,ReticleOutline,3);
         DrawLine(SW/2-6,SH/2,SW/2+6,SH/2,Mint,1.35f); DrawLine(SW/2,SH/2-6,SW/2,SH/2+6,Mint,1.35f);
@@ -305,6 +315,14 @@ void AETHUD::DrawHUD()
             else Text(Label+TEXT(" / undiscovered"),Right+10,RY+8,Muted,.9f);
         }
     }
+    else if(P->Panel==TEXT("mixer")){
+        const float Step=FMath::Clamp((SH-180.f)/11.f,32.f,47.f);
+        for(int I=0;I<ETMix::Count;++I){
+            float Row=Y+44+I*Step;Text(FString::Printf(TEXT("%s  %d%%"),ETMix::Name(I),ETMix::Value(I)),X,Row+7,Bone,1);
+            Button(FString::Printf(TEXT("mix/%d-"),I),TEXT("- 10"),X+Width*.56,Row,Width*.16);
+            Button(FString::Printf(TEXT("mix/%d+"),I),TEXT("+ 10"),X+Width*.76,Row,Width*.16);
+        }
+    }
     else if(P->Panel==TEXT("bench"))
     {
         Wrapped(P->PanelBody,X,Y+44,Width,1);
@@ -318,6 +336,8 @@ void AETHUD::DrawHUD()
             Button(TEXT("craft:")+R.Id,R.Name,X,RY,Width*.29f);
             Text(Cost,X+Width*.31f,RY+10,Muted,SH<800?.8f:1.f); RY+=45;
         }
+        if(!S->OwnsBorer)Button(TEXT("fit-borer"),TEXT("Fit Borer / 4 scrap"),X+Width*.52f,Y+56,Width*.43f);
+        if(!S->OwnsJet)Button(TEXT("fit-jet"),TEXT("Jet rig / 14 scrap or 8 + cell"),X+Width*.52f,Y+99,Width*.43f);
         Button(TEXT("scrap-repair"),TEXT("Quick suit repair / 10 scrap"),X,RY+6,Width*.40f);
     }
     else
@@ -370,7 +390,7 @@ void AETHUD::DrawHUD()
             Button(TEXT("alert-volume"),FString::Printf(TEXT("Enemy alerts   %d%%"),S->AlertVolume),X,BY+40,ControlWidth);
             Button(TEXT("alert-captions"),S->AlertCaptions?TEXT("Alert captions   On"):TEXT("Alert captions   Off"),X+ControlWidth+12,BY+40,ControlWidth);
             Button(TEXT("hit-intensity"),FString::Printf(TEXT("Damage flash   %d%%"),S->HitFlashIntensity),X+2*(ControlWidth+12),BY+40,ControlWidth);
-            Button(TEXT("field-music"),TEXT("Music / source and volume"),X,BY+80,ControlWidth);
+            Button(TEXT("field-music"),TEXT("Music & sound / mixer"),X,BY+80,ControlWidth);
             Button(TEXT("weather-volume"),FString::Printf(TEXT("Weather volume   %d%%"),S->WeatherVolume),X+ControlWidth+12,BY+80,ControlWidth);
             Button(TEXT("slots"),TEXT("Survivor saves"),X+2*(ControlWidth+12),BY+80,ControlWidth);
             Button(TEXT("aim-controls"),TEXT("Aim controls"),X+2*(ControlWidth+12),BY+122,ControlWidth);
