@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$GameExecutable,
     [Parameter(Mandatory)][string]$Profile,
-    [ValidateSet('Features','Walk','Track')][string]$Mode='Features',
+    [ValidateSet('Features','Walk','Track','Boundaries')][string]$Mode='Features',
     [ValidateRange(8,65)][int]$Minutes=12
 )
 $ErrorActionPreference='Stop'
@@ -17,7 +17,8 @@ if($Mode -eq 'Walk'){
 }else{
     $case=if($Mode -eq 'Track'){'track'}else{'features'}
     $flags+=@(('-ETWakeTest=infested-'+$case),'-ETTestWorldSeed=771122')
-    $report=if($Mode -eq 'Track'){'track-walk.txt'}else{'infested-checks.txt'}
+    if($Mode -eq 'Boundaries'){$flags+='-ETFaultDepthCheck'}
+    $report=switch($Mode){'Track'{'track-walk.txt'} 'Boundaries'{'fault-boundaries.txt'} default{'infested-checks.txt'}}
     $timeout=300000
 }
 $game=Start-Process -FilePath $exe -ArgumentList $flags -PassThru -WindowStyle Hidden

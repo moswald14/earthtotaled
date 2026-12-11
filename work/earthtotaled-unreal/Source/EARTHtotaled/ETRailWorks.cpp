@@ -48,7 +48,7 @@ void AETRingLine::BuildAccess(int Stop,const FTransform& Pose,bool LowPlatform)
         Board->AddLocalRotation(FRotator(0,0,Side*37));
     }
     auto* Gate=Box(Post+FVector(0,-85,92),{14,174,12},TEXT("Rust"),true);
-    Gates.Add(Gate);
+    Gate->ComponentTags.Add(TEXT("ET_CrossingArm"));Gates.Add(Gate);
     auto* Lamp=Box(Post+FVector(2,0,166),{24,42,20},TEXT("Gold"),true);
     Lamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);Lamps.Add(Lamp);
     auto* Sign=NewObject<UTextRenderComponent>(this);Sign->SetupAttachment(GetRootComponent());
@@ -82,8 +82,9 @@ void AETRingLine::UpdateWarnings(FVector Previous,float Delta)
         const bool Approach=!Phase.Docked&&Phase.Stop==I&&Phase.Seconds<8.;
         const bool Warn=Approach||Distance<4700.;
         const auto Frame=Platform(I);
-        const double Angle=Broken?28.:(Warn?0.:78.);
-        auto* G=Gates[I];const double Roll=FMath::FInterpConstantTo(G->GetRelativeRotation().Roll,-Angle,.12f,52.f);
+        // The arm extends toward local -Y. Positive Unreal roll lifts that side above the post.
+        const double TargetRoll=Broken?-28.:(Warn?0.:78.);
+        auto* G=Gates[I];const double Roll=FMath::FInterpConstantTo(G->GetRelativeRotation().Roll,TargetRoll,.12f,52.f);
         const FRotator Rotation(0,Frame.Rotator().Yaw,Roll);
         G->SetWorldLocationAndRotation(At+FVector(0,0,92)+Rotation.RotateVector({0,-85,0}),Rotation);
         Lamps[I]->SetVisibility(!Broken&&Warn&&FMath::Fmod(GetWorld()->GetTimeSeconds(),.72f)<.36f);

@@ -12,6 +12,7 @@
 #include "Misc/FileHelper.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
+#include "ProceduralMeshComponent.h"
 
 void ETInfestedChecks(AETWorld& W,AETCharacter& P)
 {
@@ -21,6 +22,73 @@ void ETInfestedChecks(AETWorld& W,AETCharacter& P)
     auto& S=*W.State;auto& Line=*W.RingTrain;const auto Base=Line.Platform(0);
     Check(S.InfestedEdition==1&&!S.OwnsBorer&&!S.OwnsJet,TEXT("Fresh survivor has neither powered tool"));
     auto* Legacy=NewObject<UETSave>();Check(Legacy->InfestedEdition==0&&Legacy->OwnsBorer&&Legacy->OwnsJet,TEXT("Missing legacy fields preserve existing equipment and world layout"));
+    FString TestProfile;
+    const bool HasProfile=FParse::Value(FCommandLine::Get(),TEXT("-UserDir="),TestProfile);
+    FString ActualSaved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
+    FString ExplicitSaved=FPaths::ConvertRelativePathToFull(TestProfile)/TEXT("Saved");
+    FPaths::NormalizeDirectoryName(ActualSaved);FPaths::NormalizeDirectoryName(ExplicitSaved);
+    if(FParse::Param(FCommandLine::Get(),TEXT("ETFaultDepthCheck"))&&HasProfile&&FPaths::IsSamePath(ActualSaved,ExplicitSaved)){
+        FVector2D Probe=FVector2D::ZeroVector;bool Found=false;
+        for(double Along=45000.;Along<=163000.;Along+=4000.){
+            Probe=W.Watershed.XY(Along,0.);
+            const FVector2D Clearance(950.);
+            if(W.Watershed.Hot(Probe,9500.)&&!W.Geology->DigRestriction(FBox2D(Probe-Clearance,Probe+Clearance))){Found=true;break;}
+        }
+        Check(Found,TEXT("Located an unprotected deep fault in this watershed"));
+        if(Found){
+            const FIntPoint Cell(FMath::FloorToInt(Probe.X/W.RegionSize),FMath::FloorToInt(Probe.Y/W.RegionSize));
+            W.EnsureRegion(Cell);auto* Region=W.Regions.FindRef(Cell);
+            const double Ground=W.SurfaceHeight(Probe.X,Probe.Y);
+            Check(Region&&Region->Terrain,TEXT("Native terrain collision exists at the sampled fault"));
+            if(Region&&Region->Terrain){
+                const FVector At(Probe,Ground-14600.);
+                FHitResult Face(Region,Region->Terrain,At,FVector::UpVector);Face.ImpactPoint=At;Face.ImpactNormal=FVector::UpVector;
+                const int Before=S.BoreCuts.Num()+S.SquareCuts.Num();
+                for(bool Square:{false,true}){
+                    FString Reason;const bool Cut=W.Geology->Blast(Face,Reason,Square,true);
+                    Check(!Cut&&Reason.Contains(TEXT("Bedrock"))&&S.BoreCuts.Num()+S.SquareCuts.Num()==Before,
+                        FString::Printf(TEXT("%s cutting head rejected at 146 m without recording a cut: %s"),Square?TEXT("Square"):TEXT("Round"),*Reason));
+                }
+            }
+            P.Panel.Empty();P.InTitleContext=false;P.TestInvincible=false;
+            UGameplayStatics::SetGamePaused(&W,false);P.GetCharacterMovement()->DisableMovement();
+            S.Shield=60;S.ShieldDelay=20;S.Health=100;
+            P.SetActorLocation(FVector(Probe,Ground-9000.),false,nullptr,ETeleportType::TeleportPhysics);
+            P.Tick(.016f);const float SafeShield=S.Shield;
+            P.SetActorLocation(FVector(Probe,Ground-9500.),false,nullptr,ETeleportType::TeleportPhysics);
+            P.Tick(.016f);const float Heat=SafeShield-S.Shield;
+            Check(SafeShield==60&&Heat>0&&S.Health==100,FString::Printf(TEXT("The native survivor tick applied %.3f shield damage at 95 m; the 90 m control took zero"),Heat));
+        }
+        // Check the blocking surface at arm height with the actual train docked and away.
+        auto SampleGate=[&](int Stop,bool Docked,double ArmAngle){
+            const auto Platform=Line.Platform(Stop);
+            const auto Hinge=Platform.TransformPositionNoScale({1100,330,-38});
+            P.SetActorLocation(Platform.TransformPositionNoScale({850,980,115}),false,nullptr,ETeleportType::TeleportPhysics);
+            Line.Clock()=ETRing::Schedule().Arrival[Docked?Stop:(Stop+2)%ETRing::Stops]+.1;
+            Line.PositionCar(Line.Clock());
+            for(int Step=0;Step<18;++Step)Line.Tick(.13f);
+            const double A=FMath::DegreesToRadians(ArmAngle);
+            const auto Arm=Hinge+Platform.TransformVectorNoScale({0.,-150.*FMath::Cos(A),150.*FMath::Sin(A)});
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(ETCrossingArm),true);
+            for(auto* Part:Line.GetComponentsByTag(UStaticMeshComponent::StaticClass(),TEXT("ET_CrossingArm"))){
+                auto* Gate=CastChecked<UStaticMeshComponent>(Part);
+                if(FVector::DistSquared(Gate->GetComponentLocation(),Hinge)<FMath::Square(150.)){
+                    FHitResult Hit;
+                    const FVector Across=Platform.GetUnitAxis(EAxis::X)*30.;
+                    return Gate->LineTraceComponent(Hit,Arm+Across,Arm-Across,Query);
+                }
+            }
+            return false;
+        };
+        const bool Raised=SampleGate(0,false,78.),Horizontal=SampleGate(0,false,0.);
+        Check(Raised&&!Horizontal,FString::Printf(TEXT("Working crossing opens above the hinge with a clear path: raised=%d, horizontal=%d"),Raised,Horizontal));
+        Check(SampleGate(0,true,0.),TEXT("The arriving train lowers a physical crossing arm across the path"));
+        const bool BentBefore=SampleGate(3,false,-28.),BentAfter=SampleGate(3,true,-28.),Across=SampleGate(3,true,0.);
+        Check(BentBefore&&BentAfter&&!Across,FString::Printf(TEXT("Broken crossing arm holds its damaged angle: before train=%d, during=%d, horizontal=%d"),BentBefore,BentAfter,Across));
+        Report.Add(Good?TEXT("COMPLETE PASS"):TEXT("COMPLETE FAIL"));
+        FFileHelper::SaveStringArrayToFile(Report,*(FPaths::ProjectSavedDir()/TEXT("fault-boundaries.txt")));
+        FPlatformMisc::RequestExitWithStatus(false,Good?0:2);return;
+    }
     const auto Seed=S.Seed;
     int Regions=0;
     for(int Lat=-60;Lat<=60;Lat+=20)for(int Lon=-140;Lon<=140;Lon+=20)Regions|=1<<ETTitle::Threat({double(Lat),double(Lon)});
