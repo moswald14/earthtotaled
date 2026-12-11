@@ -114,7 +114,11 @@ struct FWalk {
         }
         if(Stage==6){
             auto F=L->Platform(1);double Y=F.InverseTransformPosition(Here).Y;
-            if(Y<175&&P->GetCharacterMovement()->IsMovingOnGround()&&Now-LastJump>1.2){P->JumpPress();LastJump=Now;}
+            // Walk to the edge of the moving deck before jumping across the gap to the arrival platform.
+            if(Y>205&&Y<315&&L->Riding(*P)&&Now-LastJump>1.2){P->JumpPress();LastJump=Now;}
+            if(!L->Riding(*P)&&P->GetCharacterMovement()->IsMovingOnGround()&&Cast<AETRegion>(P->GetCharacterMovement()->CurrentFloor.HitResult.GetActor())&&Here.Z<F.GetLocation().Z-70.){
+                CityVisit=true;Photo(TEXT("quay"));Next(7,TEXT("Reached Cinder Quay on the ground beside the station"));return true;
+            }
             Walk(*P,F.TransformPosition({0,830,0}),D);
             if(Y>745&&Now-LastUse>.65){P->Interact();LastUse=Now;if(FVector::Dist2D(P->GetActorLocation(),L->StreetLift(1))<450){CityVisit=true;Photo(TEXT("quay"));Next(7,TEXT("Reached Cinder Quay streets through the passenger exit"));}}
             return true;
