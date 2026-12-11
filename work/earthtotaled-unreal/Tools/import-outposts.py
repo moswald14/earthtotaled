@@ -18,7 +18,7 @@ if cityscapes:
     surfaces=[]
 if city_characters:
     models='WatchRifleman WatchScout Contact KitVenn SaltMechanic ThrumGuide HollowWalker QuayWalker'.split()
-    surfaces='WatchTwill IndigoWool YardDuck BootLeather FieldSkin'.split()
+    surfaces='WatchTwill IndigoWool YardDuck BootLeather FieldSkin AlloyHull Carapace Pallor RotCloth'.split()
 if woodland:
     models=['WoodlandBear','BearForeleg','BearHindleg','CedarFall','AmberCaps','BentBracken','ConeBed','KitFold','BearSign','HoofReplay']
     surfaces=['BearFur','AmberCap']
@@ -136,4 +136,5 @@ if reclamation or ringline or woodland or city_characters or cityscapes:
             mesh.set_material(index,material)
         editor.save_loaded_asset(mesh)
 (root/'Saved'/('cityscapes-ready.txt' if cityscapes else 'city-characters-ready.txt' if city_characters else 'woodland-ready.txt' if woodland else 'interchange-ready.txt' if quarters else 'ringline-ready.txt' if ringline else 'reclamation-ready.txt' if reclamation else 'outposts-ready.txt')).write_text(f'{len(models)} meshes and {len(surfaces)} PBR surfaces imported.\n')
+
 
