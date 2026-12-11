@@ -24,7 +24,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     static const bool Resume=FParse::Param(FCommandLine::Get(),TEXT("ETTransitReturn"));
     static int Stage=0,Leg=0;
     static int Place=[] {int Start=0;FParse::Value(FCommandLine::Get(),TEXT("ETStartVenue="),Start);return FMath::Clamp(Start,0,31);}();
-    static double Since=0,Peak=0,WaitForArrival=0;
+    static double Since=0,Peak=0,WaitForArrival=0,AlongLeg=0;
     static bool Left=false,Checkpoint=false;
     static FString Log;
     // Loading or suspending the window can advance the wall clock without moving a character.
@@ -204,7 +204,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
         if(Stage==21) {
             if(Now-Since>.23) P.JumpRelease();
             if(Local.Y>45) P.AddMovementInput(-D);
-            else if(Line->Riding(P)){Move->StopMovementImmediately();Peak=0;Left=false;Next(23);}return;
+            else if(Line->Riding(P)){Move->StopMovementImmediately();Peak=0;Left=false;AlongLeg=0;Next(23);}return;
         }
         if(Stage==23) {
             if(!Line->Riding(P)){
@@ -213,7 +213,14 @@ void AETRingLine::TestInterchange(AETCharacter& P)
                     ETRing::ServiceName(LineId),Leg,Line->Clock(),Line->Phase.Speed*.036,*Offset.ToString(),*GetNameSafe(P.GetMovementBaseObject()),*P.GetVelocity().ToString()));return;
             }
             if(!Line->Phase.Docked) {
-                if(Line->TravelDirection().X!=(From?-1.:1.)){End(false,TEXT("shuttle travelled in wrong direction"));return;}
+                const auto Start=ETRing::Dock(LineId,From);
+                const auto Toward=(ETRing::Dock(LineId,1-From)-Start).GetSafeNormal();
+                const double Alignment=FVector2D::DotProduct(Line->TravelDirection(),Toward);
+                const double Distance=FVector2D::DotProduct(FVector2D(Line->Deck->GetComponentLocation())-Start,Toward);
+                if(Alignment<.9999||(Left&&Distance+5.<AlongLeg)){
+                    End(false,FString::Printf(TEXT("%s leg %d: heading %.8f, carriage %.1f cm, previous %.1f cm"),ETRing::ServiceName(LineId),Leg,Alignment,Distance,AlongLeg));return;
+                }
+                AlongLeg=Distance;
                 Left=true;Peak=FMath::Max(Peak,Line->Phase.Speed);
                 if(Leg==3&&Peak>=ETRing::Cruise*.99&&!Checkpoint) {
                     const FString Slot=Folder/TEXT("SaveGames")/(Zone->SaveSlot+TEXT(".sav"));
@@ -222,7 +229,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
                 }
             } else if(Left&&Line->Phase.Stop==1-From) {
                 if(Peak<ETRing::Cruise*.99){End(false,TEXT("shuttle did not reach full speed"));return;}
-                Write(FString::Printf(TEXT("%s reached %s at %.0f km/h"),ETRing::ServiceName(LineId),ETRing::CityName(ETRing::CityAt(LineId,1-From)),Peak*.036));Next(24);
+                Write(FString::Printf(TEXT("%s reached %s at %.0f km/h over %.2f km"),ETRing::ServiceName(LineId),ETRing::CityName(ETRing::CityAt(LineId,1-From)),Peak*.036,AlongLeg*.00001));Next(24);
             }return;
         }
         const auto Arrival=Line->Platform(1-From);
