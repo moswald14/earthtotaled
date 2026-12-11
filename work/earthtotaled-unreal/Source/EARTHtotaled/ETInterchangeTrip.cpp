@@ -217,7 +217,9 @@ void AETRingLine::TestInterchange(AETCharacter& P)
                 const auto Toward=(ETRing::Dock(LineId,1-From)-Start).GetSafeNormal();
                 const double Alignment=FVector2D::DotProduct(Line->TravelDirection(),Toward);
                 const double Distance=FVector2D::DotProduct(FVector2D(Line->Deck->GetComponentLocation())-Start,Toward);
-                if(Alignment<.9999||(Left&&Distance+5.<AlongLeg)){
+                // The county survey bends a shuttle sideways around buildings. Its east-west progress
+                // and the sign of the timetable must still agree throughout the actual ride.
+                if(Line->Phase.Direction!=(From?-1:1)||Alignment<=0.||(Left&&Distance+5.<AlongLeg)){
                     End(false,FString::Printf(TEXT("%s leg %d: heading %.8f, carriage %.1f cm, previous %.1f cm"),ETRing::ServiceName(LineId),Leg,Alignment,Distance,AlongLeg));return;
                 }
                 AlongLeg=Distance;
