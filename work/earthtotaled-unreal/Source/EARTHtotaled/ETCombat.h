@@ -16,9 +16,9 @@ namespace ETCombat {
         {TEXT("skimmer"), TEXT("Bug Skimmer"), TEXT("AlertSkimmer"), TEXT("Skimmer wings buzz")},
         {TEXT("hive"), TEXT("Bug Hive"), TEXT("AlertHive"), TEXT("Hive answers in chorus")},
         {TEXT("walker"), TEXT("Hollow Walker"), TEXT("AlertWalker"), TEXT("Hollow walker moans")},
-        {TEXT("worker"), TEXT("Bug Worker"), TEXT("AlertRunner"), TEXT("Worker drums an alarm")},
-        {TEXT("infected-deer"), TEXT("Drained Stag"), TEXT("AlertBoar"), TEXT("A Drained stag coughs")},
-        {TEXT("infected-rabbit"), TEXT("Drained Hare"), TEXT("AlertSkimmer"), TEXT("A Drained hare shrieks")},
+        {TEXT("worker"), TEXT("Bug Worker"), TEXT("AlertWorker"), TEXT("Worker drums an alarm")},
+        {TEXT("infected-deer"), TEXT("Drained Stag"), TEXT("AlertStag"), TEXT("A Drained stag coughs")},
+        {TEXT("infected-rabbit"), TEXT("Drained Hare"), TEXT("AlertHare"), TEXT("A Drained hare shrieks")},
         {TEXT("wolf"), TEXT("Wolf"), TEXT("AlertWolf"), TEXT("Wolf growls")},
         {TEXT("boar"), TEXT("Wild Boar"), TEXT("AlertBoar"), TEXT("Boar snorts")},
         {TEXT("bear"), TEXT("Woodland Bear"), TEXT("AlertBear"), TEXT("Bear roars")}

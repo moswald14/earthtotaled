@@ -51,7 +51,7 @@ void ETInfestedChecks(AETWorld& W,AETCharacter& P)
     }else Check(false,TEXT("Spawned test Warden"));
     S.Weapon=9;P.Aiming=true;P.Borer=false;P.ScopeStep=0;P.CycleWeapon(1);P.CycleWeapon(1);
     Check(P.Scoped()&&P.ScopeStep==2&&S.Weapon==9,TEXT("Scoped wheel input changes rifle magnification without selecting another weapon"));P.Aiming=false;
-    for(const auto Name:{TEXT("RailHorn"),TEXT("CrossingBell"),TEXT("ShieldPing"),TEXT("SuitImpact")}){
+    for(const auto Name:{TEXT("RailHorn"),TEXT("CrossingBell"),TEXT("ShieldPing"),TEXT("SuitImpact"),TEXT("AlertWorker"),TEXT("AlertStag"),TEXT("AlertHare")}){
         auto* Clip=W.Sounds.FindRef(Name);Check(Clip&&Clip->GetDuration()>.1f,FString(TEXT("Cooked one-shot loads: "))+Name);
     }
     W.SpatialSound(TEXT("RailHorn"),P.GetActorLocation()+FVector(4200,0,0),.3f,1.f,20000);
@@ -87,6 +87,21 @@ void ETInfestedChecks(AETWorld& W,AETCharacter& P)
         Deer->TakeDamage(Shot,FDamageEvent(),P.Controller,&P);
         Check(Survived&&Deer->Health<=0,TEXT("Healthy wild deer survives one starter-pistol body hit and falls on the second"));
     }else Check(false,TEXT("Spawned wild deer for damage check"));
+    // Compare animals on the same clear boarding platform through their ordinary AI and damage callbacks.
+    const bool WasInvincible=P.TestInvincible;P.TestInvincible=false;P.EnemyReacquireTime=0;
+    const FVector ContactPoint=P.GetActorLocation()+Base.GetRotation().GetForwardVector()*112.-FVector(0,0,77);
+    for(const TCHAR* Species:{TEXT("infected-deer"),TEXT("infected-rabbit"),TEXT("rabbit")}){
+        const bool Infected=FCString::Strncmp(Species,TEXT("infected-"),9)==0;
+        auto* Animal=W.GetWorld()->SpawnActor<AETAgent>(ContactPoint,FRotator::ZeroRotator);
+        if(!Animal){Check(false,FString(TEXT("Spawned "))+Species);continue;}
+        Animal->Configure(&W,FString(TEXT("field-contact/"))+Species,Species);
+        Animal->AttackTime=0;S.Shield=80;
+        for(int Frame=0;Frame<31;++Frame)Animal->Tick(.04f);
+        const double Moved=FVector::Dist2D(Animal->GetActorLocation(),ContactPoint);
+        Check(Infected?S.Shield<80:S.Shield==80&&Moved>60.,FString::Printf(TEXT("%s at close range: %.0f shield damage, %.1f metres travelled"),Species,80.-S.Shield,Moved*.01));
+        Animal->Destroy();
+    }
+    P.TestInvincible=WasInvincible;
     const FIntPoint Yard(100000+int(ETWatershed::Mill),-100000);
     auto& Muster=S.Towns.FindOrAdd(Yard);Muster.InfestationSize=9;
     const int FutureBefore=W.TownPopulation(FIntPoint(4,4));

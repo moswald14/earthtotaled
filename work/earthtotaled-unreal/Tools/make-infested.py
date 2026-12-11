@@ -57,3 +57,9 @@ if __name__=='__main__':
     sound('CrossingBell',.80,lambda t:sum(math.sin(tau*f*t)*math.exp(-t*d)*w for f,d,w in [(730,6,.5),(1323,8,.25),(2971,15,.15)]))
     sound('ShieldPing',.34,lambda t:math.exp(-10*t)*(.57*math.sin(tau*(1350*t-1150*t*t))+.17*math.sin(tau*1960*t)))
     sound('SuitImpact',.27,lambda t:math.exp(-17*t)*(.65*math.sin(tau*(160*t-215*t*t))+.28*rng.uniform(-1,1)))
+    # Three shell taps, a rough two-part stag cough and a pitched hare warning.
+    def taps(t, times, decay):
+        return sum(math.exp(-decay*(t-start)) for start in times if t>=start)
+    sound('AlertWorker',.72,lambda t:taps(t,(0,.13,.32),16)*(.42*math.sin(tau*240*t)+.18*math.sin(tau*803*t)+.12*rng.uniform(-1,1)))
+    sound('AlertStag',.91,lambda t:taps(t,(.03,.38),6.8)*(.38*math.sin(tau*(115*t-21*t*t)+.8*math.sin(tau*30*t))+.24*rng.uniform(-1,1)))
+    sound('AlertHare',.63,lambda t:taps(t,(.025,.25),10)*(.38*math.sin(tau*(1370*t-840*t*t)+.55*math.sin(tau*51*t))+.13*math.sin(tau*2050*t)))

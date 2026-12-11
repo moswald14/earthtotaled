@@ -109,7 +109,7 @@ namespace ETWatershed
                     if(Rise>StopHeight){StopHeight=Rise;HighestStop=I;HighestLine=Line->Service;}
                 }
             }
-            FVector Old;
+            FVector Old=FVector::ZeroVector;
             for(int I=0;I<=346;++I){
                 const double Along=I*500.;const auto XY=Plan.Road(Along);const double Earth=W.Height(XY.X,XY.Y);
                 const FVector At(XY,DeckHeight(Plan,XY,Earth));
@@ -134,6 +134,11 @@ namespace ETWatershed
             UpdateOpening(W);Check(S.WatershedWatch==2,TEXT("Three credited Drained deaths restore access to the breaker"));
             P.SetActorLocation(W.RingTrain->StreetLift(0)+FVector(0,0,93));W.RingTrain->UseStation(P);
             Check(S.WatershedWatch==3&&S.Cores==BeforeCores,TEXT("Street-lift interaction restores train and preserves campaign chapter"));
+            if(!S.OwnsJet||!S.OwnsBorer){
+                S.Scrap+=18;P.OpenPanel(TEXT("bench"),TEXT("Shelter workbench"),TEXT(""));
+                P.Action(TEXT("fit-borer"));P.Action(TEXT("fit-jet"));P.ClosePanel();
+                Check(S.OwnsJet&&S.OwnsBorer,TEXT("Field crew acquires the drilling head and jet rig at normal prices"));
+            }
             auto A=Plan.Road(46700.);Stream(A);P.SetActorLocation(Ground(A,105));P.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
             P.Controller->SetControlRotation(FVector(Plan.Road(47200.)-A,0).Rotation());Start=P.GetActorLocation();Next(2);return;
         }
@@ -155,6 +160,10 @@ namespace ETWatershed
             S.Wake.Chapter=ETWake::Driving;W.RefreshWake();
             if(!W.WakeCar){Check(false,TEXT("Roadster available"));Next(6);return;}
             const double Along=94900.;const auto XY=Plan.Road(Along);Stream(XY);
+            const FVector DesignDeck(XY,DeckHeight(Plan,XY,W.Height(XY.X,XY.Y))+18.);
+            FHitResult DeckHit;FCollisionQueryParams DeckQuery(SCENE_QUERY_STAT(CountyBridgeDeck),true,&P);
+            const bool DeckFound=W.GetWorld()->LineTraceSingleByChannel(DeckHit,DesignDeck+FVector(0,0,45),DesignDeck-FVector(0,0,50),ECC_Visibility,DeckQuery);
+            Check(DeckFound&&DeckHit.GetComponent()&&DeckHit.GetComponent()->ComponentHasTag(TEXT("CountyBridgeDeck"))&&FMath::Abs(DeckHit.ImpactPoint.Z-DesignDeck.Z)<20.,TEXT("Bridge collision follows the designed deck in world coordinates"));
             auto& V=W.WakeCar->State();V.Position=FVector(XY,DeckHeight(Plan,XY,W.SurfaceHeight(XY.X,XY.Y))+49.);
             V.Heading=FVector(Plan.Road(Along+400.)-XY,0).Rotation().Yaw;V.Speed=0;V.Started=false;
             W.WakeCar->SetActorLocationAndRotation(V.Position,FRotator(0,V.Heading,0));P.SetActorLocation(V.Position+FVector(0,-150,60));P.EnterRide(W.WakeCar);P.TurnTool();

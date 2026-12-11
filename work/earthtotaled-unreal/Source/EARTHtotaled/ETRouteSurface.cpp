@@ -9,10 +9,11 @@ namespace {
     struct FStrip{
         TArray<FVector> V;TArray<int32> Indices;TArray<FVector2D> UV;
         void Connect(int I){Indices.Append({I,I+1,I+2,I+1,I+3,I+2});}
-        void Build(AETRegion& Region,const TCHAR* Surface){
+        void Build(AETRegion& Region,const TCHAR* Surface,const TCHAR* Role){
             if(Indices.IsEmpty())return;
             auto* Mesh=NewObject<UProceduralMeshComponent>(&Region);Mesh->SetupAttachment(Region.GetRootComponent());
-            Mesh->SetMobility(EComponentMobility::Static);Mesh->bUseComplexAsSimpleCollision=true;Mesh->bUseAsyncCooking=false;
+            Mesh->SetMobility(Region.GetRootComponent()->GetMobility());Mesh->ComponentTags.Add(FName(Role));
+            Mesh->bUseComplexAsSimpleCollision=true;Mesh->bUseAsyncCooking=false;
             Mesh->SetCollisionProfileName(TEXT("BlockAll"));Mesh->SetMaterial(0,Region.World->Material(Surface));
             Mesh->SetCastShadow(false);Mesh->SetGenerateOverlapEvents(false);Mesh->RegisterComponent();Region.AddInstanceComponent(Mesh);
             TArray<FVector> Normals;Normals.Init(FVector::UpVector,V.Num());
@@ -63,6 +64,6 @@ void ETRouteSurface::Draw(AETRegion& Region)
             int LastPair=Mesh.V.Num()-2;Edge(B);Mesh.Connect(LastPair);Previous=I;
         }
     };
-    Add(Trail,0,173400.,250,false);Trail.Build(Region,TEXT("Concrete"));
-    Add(Deck,90000.,105000.,690,true);Deck.Build(Region,TEXT("Concrete"));
+    Add(Trail,0,173400.,250,false);Trail.Build(Region,TEXT("Concrete"),TEXT("CountyCycleway"));
+    Add(Deck,90000.,105000.,690,true);Deck.Build(Region,TEXT("Concrete"),TEXT("CountyBridgeDeck"));
 }

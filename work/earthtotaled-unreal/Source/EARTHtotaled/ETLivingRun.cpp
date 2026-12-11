@@ -1,5 +1,7 @@
 #include "ETGame.h"
 #include "ETRingLine.h"
+#include "ETSettlementMuster.h"
+#include "Components/BoxComponent.h"
 #include "ETPlayerController.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -48,12 +50,15 @@ struct FWalk {
         if(!P||!H||!P->World||!P->World->State)return true;
         auto& Field=*P->World;auto& S=*Field.State;auto* L=Field.RingTrain;if(!L)return true;
         const double Now=FPlatformTime::Seconds();if(!Began){Began=StageAt=Now;Log(TEXT("Beginning fresh ordinary free-roam profile"));}
+        int GateCleared=0;
+        for(int I=0;I<3;++I)if(S.Consumed.Contains(FString::Printf(TEXT("watershed-watch-%d"),I)))++GateCleared;
         if(Now-LastLog>=12){
-            Log(FString::Printf(TEXT("stage=%d panel=%s at=(%.0f,%.0f,%.0f) health=%.0f water=%.0f ammo=%d kills=%d watch=%d clock=%.1f dock=%d stop=%d feet=%s"),Stage,*P->Panel,P->GetActorLocation().X,P->GetActorLocation().Y,P->GetActorLocation().Z,S.Health,S.Hydration,S.Ammo.IsValidIndex(S.Weapon)?S.Ammo[S.Weapon]:-1,S.Kills,S.WatershedWatch,L->Clock(),L->Phase.Docked,L->Phase.Stop,*GetNameSafe(P->GetMovementBaseObject())));LastLog=Now;
+            Log(FString::Printf(TEXT("stage=%d panel=%s at=(%.0f,%.0f,%.0f) health=%.0f water=%.0f ammo=%d gate=%d/3 watch=%d clock=%.1f dock=%d stop=%d feet=%s"),Stage,*P->Panel,P->GetActorLocation().X,P->GetActorLocation().Y,P->GetActorLocation().Z,S.Health,S.Hydration,S.Ammo.IsValidIndex(S.Weapon)?S.Ammo[S.Weapon]:-1,GateCleared,S.WatershedWatch,L->Clock(),L->Phase.Docked,L->Phase.Stop,*GetNameSafe(P->GetMovementBaseObject())));LastLog=Now;
         }
         if(P->Panel==TEXT("death")||Now-Began>Minutes*60.){
+            if(P->Panel==TEXT("death")&&!P->ConsoleLines.IsEmpty())Log(P->ConsoleLines.Last().Replace(TEXT("\n"),TEXT(" ")));
             const bool Passed=Boarded&&Stops>=2&&S.Health>0;
-            Log(FString::Printf(TEXT("%s / %.1f real minutes, %d distinct arrivals, summon=%d, city visit=%d, credited kills=%d"),Passed?TEXT("COMPLETE PASS"):TEXT("COMPLETE PARTIAL"),(Now-Began)/60.,Stops,Summoned,CityVisit,S.Kills));Photo(TEXT("normal-final"));FPlatformMisc::RequestExit(false);return false;
+            Log(FString::Printf(TEXT("%s / %.1f real minutes, %d distinct arrivals, summon=%d, city visit=%d, gate Drained defeated=%d/3, Wardens credited=%d"),Passed?TEXT("COMPLETE PASS"):TEXT("COMPLETE PARTIAL"),(Now-Began)/60.,Stops,Summoned,CityVisit,GateCleared,S.Kills));Photo(TEXT("normal-final"));FPlatformMisc::RequestExit(false);return false;
         }
         if(Now-StageAt<.5)return true;
         if(Stage==0){if(P->Panel==TEXT("title")){Photo(TEXT("archive"));P->Action(TEXT("title-new"));Next(1,TEXT("Opened New World in archive"));}return true;}
@@ -96,6 +101,9 @@ struct FWalk {
         }
         if(Stage==5){
             if(!L->Riding(*P)){Log(TEXT("Passenger lost deck during journey"));Boarded=false;Next(3,TEXT("Returning to Shelter station on foot"));return true;}
+            const auto Ahead=L->Deck->GetForwardVector()*L->Phase.Direction;
+            const auto Side=L->Deck->GetRightVector();
+            Look(*P,P->Camera->GetComponentLocation()+Ahead*8200.+Side*4600.+FVector(0,0,180),D);
             if(L->Phase.Docked&&L->Phase.Stop!=LastStop){LastStop=L->Phase.Stop;++Stops;Log(FString::Printf(TEXT("Observed scheduled arrival at %s"),ETRing::Name(LastStop)));if(Stops==3)Photo(TEXT("rail-journey"));}
             if(Stops>=9&&L->Phase.Docked&&L->Phase.Stop==1){Next(6,TEXT("First circuit complete, stepping off at Cinder Quay"));}
             return true;
@@ -108,12 +116,28 @@ struct FWalk {
             return true;
         }
         if(Stage==7){
-            const auto Town=ETNav::District(FVector2D(ETRing::CityStation(1)));const auto XY=ETNav::Refuge(Town)+FVector2D(425,325);
-            auto* Enemy=P->Sighted.Get();
-            if(IsValid(Enemy)&&Enemy->Health>0&&Enemy->Kind==TEXT("walker")){P->FireStart();Fired=true;if(S.Ammo.IsValidIndex(S.Weapon)&&!S.Ammo[S.Weapon])P->Reload();}
-            else if(Fired){P->FireStop();Fired=false;}
-            FVector Goal(XY,Field.SurfaceHeight(XY.X,XY.Y));
-            if(FVector::Dist2D(Here,Goal)>160)Walk(*P,Goal,D);else if(Now-LastUse>5){P->Interact();LastUse=Now;}
+            const auto Town=ETNav::District(FVector2D(ETRing::CityStation(1)));
+            const auto XY=ETMuster::Bell(Field,Town);
+            const FVector Goal(XY,Field.SurfaceHeight(XY.X,XY.Y));
+            AETAgent* Enemy=nullptr;double Best=FMath::Square(3800.);
+            for(const auto& Pair:Field.TownUnits){
+                auto* A=Pair.Value.Get();if(!IsValid(A)||A->Health<=0)continue;
+                const double Distance=FVector::DistSquared2D(Here,A->GetActorLocation());
+                if(Distance>=Best)continue;
+                FHitResult Hit;FCollisionQueryParams Trace(SCENE_QUERY_STAT(StreetSight),false,P);
+                if(!W->LineTraceSingleByChannel(Hit,P->Camera->GetComponentLocation(),A->AimPoint(),ECC_Visibility,Trace)||Hit.GetActor()==A){Enemy=A;Best=Distance;}
+            }
+            if(Enemy){
+                const auto Aim=Enemy->AimPoint();Look(*P,Aim,D);
+                if(((Aim-P->Camera->GetComponentLocation()).GetSafeNormal()|P->Camera->GetForwardVector())>.992){P->FireStart();Fired=true;}
+                else if(Fired){P->FireStop();Fired=false;}
+                if(Best<FMath::Square(900.))Walk(*P,Here+(Here-Enemy->GetActorLocation()).GetSafeNormal2D()*450,D,false);
+            }else{
+                if(Fired){P->FireStop();Fired=false;}
+                if(FVector::Dist2D(Here,Goal)>160)Walk(*P,Goal,D);
+                else if(Now-LastUse>5){P->Interact();LastUse=Now;}
+            }
+            if(S.Ammo.IsValidIndex(S.Weapon)&&!S.Ammo[S.Weapon])P->Reload();
         }
         return true;
     }
