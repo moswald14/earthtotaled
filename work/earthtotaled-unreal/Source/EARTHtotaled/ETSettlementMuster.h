@@ -1,6 +1,11 @@
 #pragma once
 #include "ETGame.h"
 namespace ETMuster {
+    inline FVector2D Bell(const AETWorld& World,FIntPoint Cell){
+        if(Cell.Y==-100000&&Cell.X>=100000&&Cell.X<100000+ETWatershed::Count)
+            return World.Watershed.Place(ETWatershed::EPlace(Cell.X-100000))+World.Watershed.Forward*210.;
+        return ETNav::Refuge(Cell)+FVector2D(425,325);
+    }
     // Both the live street encounter and a distant Rail Command volley refer to these same defender IDs and places.
     inline FVector Position(const AETWorld& W,FIntPoint Cell,int Wave,int I){
         FRandomStream R(W.SeedFor(Cell,9830+I+Wave*17));

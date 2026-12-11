@@ -326,7 +326,11 @@ void AETHUD::DrawHUD()
     else if(P->Panel==TEXT("bench"))
     {
         Wrapped(P->PanelBody,X,Y+44,Width,1);
-        float RY=Y+115;
+        const bool ToolsAvailable=!S->OwnsBorer||!S->OwnsJet;
+        if(!S->OwnsBorer)Button(TEXT("fit-borer"),TEXT("Fit Borer / 4 scrap"),X,Y+89,Width*.46f);
+        if(!S->OwnsJet)Button(TEXT("fit-jet"),TEXT("Jet rig / 14 scrap or 8 + cell"),X+Width*.50f,Y+89,Width*.48f);
+        float RY=Y+(ToolsAvailable?137.f:106.f);
+        const float Spacing=FMath::Clamp((SH-RY-72.f)/(W->Recipes.Num()+1),34.f,45.f);
         for(const auto& R:W->Recipes) {
             FString Cost; if(R.Scrap) Cost=FString::Printf(TEXT("%d/%d scrap   "),S->Scrap,R.Scrap);
             for(auto It:R.Ingredients) {
@@ -334,10 +338,8 @@ void AETHUD::DrawHUD()
                 Cost+=FString::Printf(TEXT("%d/%d %s   "),S->Inventory.FindRef(It.Key),It.Value,*Name);
             }
             Button(TEXT("craft:")+R.Id,R.Name,X,RY,Width*.29f);
-            Text(Cost,X+Width*.31f,RY+10,Muted,SH<800?.8f:1.f); RY+=45;
+            Text(Cost,X+Width*.31f,RY+10,Muted,SH<800?.8f:1.f); RY+=Spacing;
         }
-        if(!S->OwnsBorer)Button(TEXT("fit-borer"),TEXT("Fit Borer / 4 scrap"),X+Width*.52f,Y+56,Width*.43f);
-        if(!S->OwnsJet)Button(TEXT("fit-jet"),TEXT("Jet rig / 14 scrap or 8 + cell"),X+Width*.52f,Y+99,Width*.43f);
         Button(TEXT("scrap-repair"),TEXT("Quick suit repair / 10 scrap"),X,RY+6,Width*.40f);
     }
     else

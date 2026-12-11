@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$GameExecutable,
     [Parameter(Mandatory)][string]$Profile,
-    [ValidateSet('Features','Walk')][string]$Mode='Features',
+    [ValidateSet('Features','Walk','Track')][string]$Mode='Features',
     [ValidateRange(8,65)][int]$Minutes=12
 )
 $ErrorActionPreference='Stop'
@@ -15,7 +15,10 @@ if($Mode -eq 'Walk'){
     [IO.File]::WriteAllText((Join-Path $saved 'normal-run.fixture'),'Use ordinary gameplay actions')
     $flags+=@('-ETLivingRun',("-ETLivingMinutes="+$Minutes));$report='normal-run.txt';$timeout=($Minutes+5)*60000
 }else{
-    $flags+=@('-ETWakeTest=infested-features','-ETTestWorldSeed=771122');$report='infested-checks.txt';$timeout=300000
+    $case=if($Mode -eq 'Track'){'track'}else{'features'}
+    $flags+=@(('-ETWakeTest=infested-'+$case),'-ETTestWorldSeed=771122')
+    $report=if($Mode -eq 'Track'){'track-walk.txt'}else{'infested-checks.txt'}
+    $timeout=300000
 }
 $game=Start-Process -FilePath $exe -ArgumentList $flags -PassThru -WindowStyle Hidden
 if(!$game.WaitForExit($timeout)){$game.Kill();throw "Private native test timed out in $dir"}

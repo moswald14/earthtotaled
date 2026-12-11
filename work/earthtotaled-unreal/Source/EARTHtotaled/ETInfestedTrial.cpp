@@ -3,7 +3,7 @@
 #include "ETRingLine.h"
 #include "ETTitleMath.h"
 #include "ETLandfall.h"
-#include "ETCityBattle.h"
+#include "ETTownPlacement.h"
 #include "Engine/DamageEvents.h"
 #include "Components/BoxComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -28,6 +28,8 @@ void ETInfestedChecks(AETWorld& W,AETCharacter& P)
     const FIntPoint Far(12,11);auto New=ETNav::TownOrigin(Far);ETNav::SetSettlementEdition(Seed,0);auto Old=ETNav::TownOrigin(Far);
     ETNav::SetSettlementEdition(Seed,1);
     Check(New.Equals(ETNav::TownOrigin(Far),.01)&&!New.Equals(Old,1000)&&ETNav::TownOrigin({0,0}).IsNearlyZero(),TEXT("New town follows the seeded wash; old geography and the shelter anchor stay fixed"));
+    int TownSizes=0;for(int Y=7;Y<16;++Y)for(int X=10;X<20;++X)TownSizes|=1<<ETNav::TownSize({X,Y});
+    Check(TownSizes==15,TEXT("Regional plan includes empty valleys, hamlets, towns and full urban districts"));
     P.Panel.Empty();P.InTitleContext=false;UGameplayStatics::SetGamePaused(&W,false);P.SetMouseMode(false);
     P.ToggleBorer();Check(!P.Borer,TEXT("Fresh survivor cannot equip the Borer by hotkey"));
     S.Scrap=18;P.OpenPanel(TEXT("bench"),TEXT("Workbench"),TEXT(""));P.Action(TEXT("fit-borer"));P.Action(TEXT("fit-jet"));P.ClosePanel();
@@ -117,4 +119,37 @@ void ETInfestedChecks(AETWorld& W,AETCharacter& P)
     P.SetActorLocation(Base.GetLocation()+FVector(7500,6000,280));Line.Tick(2.f);Contact(ETRing::Dwell+4.);
     Check(S.Health==0&&P.Panel==TEXT("death"),TEXT("A cruise-speed train collision kills a pedestrian through the normal damage path"));
     Report.Add(Good?TEXT("COMPLETE PASS"):TEXT("COMPLETE FAIL"));FFileHelper::SaveStringArrayToFile(Report,*(FPaths::ProjectSavedDir()/TEXT("infested-checks.txt")));FPlatformMisc::RequestExit(false);
+}
+
+void ETInfestedTrack(AETWorld& W,AETCharacter& P)
+{
+    auto* Line=W.RingTrain;
+    if(!Line||!P.Controller)return;
+    static bool Started=false,Done=false;
+    static double Began=0;
+    static FVector From,Destination;
+    static int Samples=0,Supported=0;
+    if(Done)return;
+    if(!Started){
+        P.Panel.Empty();P.InTitleContext=false;UGameplayStatics::SetGamePaused(&W,false);P.SetMouseMode(false);
+        const double Step=ETRing::StepSize(Line->Service),Dock=ETRing::DockParam(Line->Service,0);
+        From=Line->RoutePoint(Dock+Step*7.8);Destination=Line->RoutePoint(Dock+Step*10.);
+        P.SetActorLocation(From+FVector(0,0,70),false,nullptr,ETeleportType::TeleportPhysics);
+        P.GetCharacterMovement()->StopMovementImmediately();P.GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+        Began=FPlatformTime::Seconds();Started=true;return;
+    }
+    auto* Movement=P.GetCharacterMovement();
+    const auto Here=P.GetActorLocation();const double Seconds=FPlatformTime::Seconds()-Began;
+    if(Seconds>.9){
+        ++Samples;if(Movement->IsMovingOnGround()&&Movement->CurrentFloor.HitResult.GetActor()==Line)++Supported;
+        P.AddMovementInput((Destination-Here).GetSafeNormal2D());
+    }
+    const double Walked=FVector::Dist2D(From,Here);
+    if(Walked>=3000.||Seconds>35.||Here.Z<From.Z-430.){
+        const bool Passed=Walked>=3000.&&Samples>10&&Supported>Samples*.9;
+        const FString Output=FString::Printf(TEXT("%s Walked %.1f metres across guideway segments; physical railway floor on %d/%d sampled frames.\n%s\n"),
+            Passed?TEXT("PASS"):TEXT("FAIL"),Walked*.01,Supported,Samples,Passed?TEXT("COMPLETE PASS"):TEXT("COMPLETE FAIL"));
+        FFileHelper::SaveStringToFile(Output,*(FPaths::ProjectSavedDir()/TEXT("track-walk.txt")));
+        Done=true;FPlatformMisc::RequestExitWithStatus(false,Passed?0:2);
+    }
 }

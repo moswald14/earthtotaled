@@ -8,6 +8,8 @@
 #include "ETWakeVehicle.h"
 #include "ETWake.h"
 #include "ETDayCycle.h"
+#include "EngineUtils.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -192,6 +194,19 @@ namespace ETWatershed
             if(Scene==5){const auto A=W.RingTrain->RoutePoint(ETRing::DockParam(0,1));Eye=A+FVector(-1520,2350,680);Look=A;}
             if(!Shot){Stream(FVector2D(Eye));Stream(FVector2D(Look));View(Eye,Look);
                 if(Now-Since<2.8)return;
+                if(Scene==1&&S.InfestedEdition){
+                    const auto Yard=Plan.Place(Mill)+Plan.Forward*4950.+Plan.Right*1850.;Stream(Yard);
+                    const auto Inside=Ground(Yard,145);const auto Forward=FVector(Plan.Forward,0);
+                    FHitResult Contact;FCollisionQueryParams Trace(SCENE_QUERY_STAT(CountyBay),false,&P);
+                    bool Loot=false,Bench=false;int Locals=0;
+                    const auto Prefix=FString::Printf(TEXT("county/%d/"),int(Mill));
+                    for(TActorIterator<AETItem> I(W.GetWorld());I;++I){Trace.AddIgnoredActor(*I);Loot|=I->Id==Prefix+TEXT("spares");Bench|=I->Id==Prefix+TEXT("bench");}
+                    for(TActorIterator<AETAgent> I(W.GetWorld());I;++I){Trace.AddIgnoredActor(*I);if(I->Id.StartsWith(Prefix))++Locals;}
+                    const bool Door=!W.GetWorld()->SweepSingleByChannel(Contact,Inside-Forward*1080.,Inside-Forward*260.,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeCapsule(30.,65.),Trace);
+                    const bool Roof=W.GetWorld()->LineTraceSingleByChannel(Contact,Inside+FVector(0,0,540),Inside,ECC_Visibility,Trace)&&Cast<UProceduralMeshComponent>(Contact.GetComponent());
+                    Check(Loot&&Bench&&Locals>0,FString::Printf(TEXT("Mill contains salvage, maintenance bench and %d local defenders"),Locals));
+                    Check(Door&&Roof,FString::Printf(TEXT("Mill entrance clears a survivor capsule (%d); Intaglio arch provides roof collision (%d)"),Door,Roof));
+                }
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/(FString(Photos[Scene])+TEXT(".png")),false,false);Shot=true;Since=Now;return;}
             const auto File=FPaths::ProjectSavedDir()/(FString(Photos[Scene])+TEXT(".png"));
             if(IFileManager::Get().FileSize(*File)<=2048&&Now-Since<18)return;

@@ -75,6 +75,8 @@ panel inventory
 slate Gamepad_FaceButton_Right
 panel play
 fixture bench
+choose fit-borer
+choose fit-jet
 choose craft:bandage
 check crafted
 slate Gamepad_FaceButton_Right

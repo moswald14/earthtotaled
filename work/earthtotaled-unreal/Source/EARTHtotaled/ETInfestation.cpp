@@ -1,5 +1,6 @@
 #include "ETGame.h"
 #include "ETTitleMath.h"
+#include "ETSettlementMuster.h"
 #include "ETWake.h"
 #include "ETAgentMovement.h"
 #include "Engine/World.h"
@@ -11,11 +12,13 @@ int UETSave::RegionThreat() const
 }
 void AETWorld::RingTownBell(FIntPoint Cell)
 {
-    const auto Spot=Cell.Y==-100000&&Cell.X>=100000&&Cell.X<100000+ETWatershed::Count?Watershed.Place(ETWatershed::EPlace(Cell.X-100000)):ETNav::Refuge(Cell)+FVector2D(425,325);
+    const auto Spot=ETMuster::Bell(*this,Cell);
     SpatialSound(TEXT("CrossingBell"),FVector(Spot,SurfaceHeight(Spot.X,Spot.Y)+180),1.f,.66f,25000);
     const int Remaining=TownRemaining(Cell);
     if(!Remaining){Say(TEXT("The watch answers / all clear"));return;}
-    auto& Town=State->Towns.FindOrAdd(Cell);Town.BellUntil=State->Elapsed+150;
+    auto& Town=State->Towns.FindOrAdd(Cell);
+    if(State->InfestedEdition&&!Town.InfestationSize)Town.InfestationSize=TownPopulation(Cell,Town.Wave);
+    Town.BellUntil=State->Elapsed+150;
     Say(FString::Printf(TEXT("Bell ringing / %d Drained approaching / clear the streets to reclaim"),Remaining));Save();
 }
 void AETRegion::AddRoamers()

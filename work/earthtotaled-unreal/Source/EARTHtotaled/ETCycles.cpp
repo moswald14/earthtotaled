@@ -17,6 +17,13 @@ void AETRegion::AddCycles()
         if(auto* B=World->Item(Key,TEXT("bicycle"),TEXT("Ride field bicycle"),At)){B->SetOwner(this);Residents.Add(B);}
     };
     for(const auto& It:World->State->ParkedCycles)Place(It.Key,It.Value,true);
+    if(World->State->InfestedEdition&&World->Watershed.Active()){
+        const auto& Plan=World->Watershed;
+        for(const auto Village:{ETWatershed::Mill,ETWatershed::Ferry}){
+            const auto YardGate=Plan.Place(Village)+Plan.Forward*3900.+Plan.Right*1420.;
+            Place(FString::Printf(TEXT("bike/works/%d"),int(Village)),FVector(YardGate,0));
+        }
+    }
     const auto H=World->SeedFor(Coord,1927);
     if(H%3==0)Place(FString::Printf(TEXT("bike/house/%d,%d"),Coord.X,Coord.Y),World->HouseAnchor(Coord,H%2)+FVector(740,-675,0));
     for(int I=0;I<16;++I)Place(FString::Printf(TEXT("bike/station/%d"),I),FVector(ETRing::LiftPoint(I/8,I%8)+FVector2D(-310,120),0));

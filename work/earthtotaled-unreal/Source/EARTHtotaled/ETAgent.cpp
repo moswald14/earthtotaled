@@ -4,6 +4,7 @@
 #include "ETAgentMovement.h"
 #include "ETCombat.h"
 #include "ETCityBattle.h"
+#include "ETSettlementMuster.h"
 #include "ETRoadWatch.h"
 #include "ETDeath.h"
 #include "Engine/World.h"
@@ -245,7 +246,10 @@ void AETAgent::Tick(float D)
     FVector Direction;
     if(Pursuing) Direction=To.GetSafeNormal()*(Flee?-1:1);
     else Direction=(Home+FVector(FMath::Cos(Phase*.15f)*800,FMath::Sin(Phase*.15f)*800,0)-P).GetSafeNormal2D();
-    if(CityAlarm&&TownCell.Y!=-100000&&!Clear&&Distance>3300.)Direction=ETWatch::AlongStreet(TownCell,P,Target->GetActorLocation());
+    if(CityAlarm&&!Clear&&Distance>3300.){
+        const FVector Goal=StreetWalker&&!Intercept&&!Detected?FVector(ETMuster::Bell(*World,TownCell),P.Z):Target->GetActorLocation();
+        Direction=TownCell.Y==-100000?(Goal-P).GetSafeNormal2D():ETWatch::AlongStreet(TownCell,P,Goal);
+    }
     if(Brood&&!Spitter&&Distance>460) Direction=(Direction+FVector(-Direction.Y,Direction.X,0)*.29*FMath::Sin(Phase+double(GetTypeHash(Id)%9))).GetSafeNormal2D();
     if(!Pursuing&&Kind==TEXT("walker")&&Id.StartsWith(TEXT("roamer/"))){
         // Shared world time keeps a horde drifting down one broad loop after a tile reload.

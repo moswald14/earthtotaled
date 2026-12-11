@@ -3,6 +3,7 @@
 #include "ETIntaglioPaths.h"
 #include "ETAgentMovement.h"
 #include "ETConquest.h"
+#include "ETSettlementMuster.h"
 #include "Components/StaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Engine/World.h"
@@ -18,10 +19,10 @@ void AETRegion::AddIndustrialBay()
         const int V=int(Village);const auto Town=Plan.Place(Village);
         const auto Cell=FIntPoint(100000+V,-100000);
         const FString Prefix=FString::Printf(TEXT("county/%d/"),V);
-        const auto BellAt=Town+Plan.Forward*210.;
+        const auto BellAt=ETMuster::Bell(W,Cell);
         if(Owns(BellAt)){
             auto& State=W.State->Towns.FindOrAdd(Cell);
-            if(State.InfestationSize<=0)State.InfestationSize=Village==ETWatershed::Mill?9:12;
+            if(State.InfestationSize<=0)State.InfestationSize=W.TownPopulation(Cell);
             if(auto* Bell=W.Item(Prefix+TEXT("bell"),TEXT("reclamation-bell"),TEXT("Ring the county Reclamation Bell"),FVector(BellAt,W.SurfaceHeight(BellAt.X,BellAt.Y)))){
                 Bell->Destination=FVector(Cell.X,Cell.Y,0);Residents.Add(Bell);
             }
@@ -52,7 +53,7 @@ void AETRegion::AddIndustrialBay()
             if(auto* Bench=W.Item(Prefix+TEXT("bench"),TEXT("bench"),TEXT("Use maintenance bench"),Pos(650,140,45)))Residents.Add(Bench);
         }
         if(FVector2D::DistSquared(FVector2D(Origin)+FVector2D(W.RegionSize*.5),Town)>FMath::Square(W.RegionSize*.72+8000.))continue;
-        auto& T=W.State->Towns.FindOrAdd(Cell);if(!T.InfestationSize)T.InfestationSize=Village==ETWatershed::Mill?9:12;
+        auto& T=W.State->Towns.FindOrAdd(Cell);if(!T.InfestationSize)T.InfestationSize=W.TownPopulation(Cell);
         if(T.Claimed)continue;
         for(int I=0;I<T.InfestationSize;++I){
             if(T.Dead&(1<<I))continue;

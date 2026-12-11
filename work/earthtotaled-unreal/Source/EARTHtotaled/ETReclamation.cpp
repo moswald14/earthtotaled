@@ -28,7 +28,9 @@ int AETWorld::TownPopulation(FIntPoint Cell,int Wave) const
     const bool CampaignCity=Site>0;
     if(!State->InfestedEdition&&!CampaignCity&&!Wave&&FMath::Abs(Cell.X)+FMath::Abs(Cell.Y)>1&&H%4==0) return 0;
     int Held=0;for(const auto& Town:State->Towns)if(Town.Value.Claimed)++Held;
-    const int Population=State->InfestedEdition?FMath::Min(26,12+int(H%7)+FMath::Min(Held,6)+State->RegionThreat()+FMath::Min(Wave,3)):5+int(H%4)+FMath::Min(Wave,3);
+    if(Cell.Y==-100000&&Cell.X>=100000&&Cell.X<100000+ETWatershed::Count)
+        return (Cell.X==100000+int(ETWatershed::Mill)?9:12)+FMath::Min(Held,4)+State->RegionThreat();
+    const int Population=State->InfestedEdition?FMath::Min(26,10+2*ETNav::TownSize(Cell)+int(H%5)+FMath::Min(Held,6)+State->RegionThreat()+FMath::Min(Wave,3)):5+int(H%4)+FMath::Min(Wave,3);
     return ETConquest::DefenseCount(*State,Site,Population);
 }
 int AETWorld::TownRemaining(FIntPoint Cell) const
@@ -87,7 +89,7 @@ void AETRegion::AddTownLandmarks()
             Text->SetText(FText::FromString(ETConquest::Name(Site)));
         }
     }
-    const auto BellXY=ETNav::Refuge(Cell)+FVector2D(425,325);
+    const auto BellXY=ETMuster::Bell(*World,Cell);
     const FVector BellAt(BellXY,World->SurfaceHeight(BellXY.X,BellXY.Y));
     if(Owns(BellAt))if(auto* Bell=World->Item(Prefix(Cell)+TEXT("bell"),TEXT("reclamation-bell"),TEXT("Ring the Reclamation Bell"),BellAt)){
         Bell->Destination=FVector(Cell.X,Cell.Y,0);Residents.Add(Bell);
