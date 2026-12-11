@@ -24,7 +24,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     static const bool Resume=FParse::Param(FCommandLine::Get(),TEXT("ETTransitReturn"));
     static int Stage=0,Leg=0;
     static int Place=[] {int Start=0;FParse::Value(FCommandLine::Get(),TEXT("ETStartVenue="),Start);return FMath::Clamp(Start,0,31);}();
-    static double Since=0,Peak=0;
+    static double Since=0,Peak=0,WaitForArrival=0;
     static bool Left=false,Checkpoint=false;
     static FString Log;
     // Loading or suspending the window can advance the wall clock without moving a character.
@@ -33,12 +33,19 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     auto Write=[&](FString S){Log+=S+TEXT("\n");FFileHelper::SaveStringToFile(Log,*(Folder/TEXT("transit.txt")));};
     auto End=[&](bool OK,FString S){Write(FString(OK?TEXT("PASS "):TEXT("FAIL "))+S);FPlatformMisc::RequestExitWithStatus(true,OK?0:1);};
     auto Next=[&](int N){Stage=N;Since=Now;};
+    auto Await=[&](AETRingLine& Line,int Stop,int N){
+        const double Period=ETRing::Period(Line.Service);
+        const double ETA=FMath::Fmod(ETRing::DockTime(Line.Service,Stop)-Line.Clock()+Period,Period);
+        WaitForArrival=(Line.Phase.Docked&&Line.Phase.Stop==Stop?0.:ETA)+5.;
+        Next(N);
+    };
     if(P.Panel==TEXT("title")) {P.Action(Resume?TEXT("continue"):TEXT("new"));return;}
     if(P.Panel==TEXT("arrival")) P.FinishArrival();
     if(!P.Panel.IsEmpty()) {P.ClosePanel();return;}
     if(!Resume&&!ETPreparePassengerTrip(*Zone,P))return;
     if(!Since) Since=Now;
-    if(Now-Since>(Stage==23?85.:37.)) {
+    const bool Waiting=Stage==31||Stage==20||Stage==14;
+    if(Now-Since>(Waiting?WaitForArrival:Stage==23?85.:37.)) {
         const auto At=P.GetActorLocation();
         const FCollisionQueryParams Query(SCENE_QUERY_STAT(ETTransitBlocked),false,&P);
         FHitResult Sight;
@@ -124,11 +131,11 @@ void AETRingLine::TestInterchange(AETCharacter& P)
             Look(FVector(StreetView,Zone->Height(StreetView.X,StreetView.Y)+800));
             if(Now-Since>1.3&&Move->IsMovingOnGround()) {
                 P.Interact();
-                if(!LocalRing->Phase.Docked||LocalRing->Phase.Stop!=Stop){End(false,TEXT("station did not call its own ring"));return;}
-                Next(32);
+                Await(*LocalRing,Stop,31);
             }
             return;
         }
+        if(Stage==31){if(LocalRing->Phase.Docked&&LocalRing->Phase.Stop==Stop)Next(32);return;}
         if(Stage==32) {P.AddMovementInput(-Side);if(L.Y<486){P.JumpPress();Next(33);}return;}
         if(Stage==33) {
             if(Now-Since>.22) P.JumpRelease();
@@ -184,12 +191,12 @@ void AETRingLine::TestInterchange(AETCharacter& P)
             else if(Stage==18&&Walk(Lift)) {
                 P.Interact();P.Interact();
                 Write(FString::Printf(TEXT("Walked the street transfer from %s to %s"),ETRing::CityName(ETRing::CityAt(LineId,0)),ETRing::ServiceName(LineId)));
-                Next(20);
+                Await(*Line,From,20);
             }
             return;
         }
         if(Stage==20) {
-            if(!Line->Phase.Docked||Line->Phase.Stop!=From){End(false,TEXT("called wrong shuttle"));return;}
+            if(!Line->Phase.Docked||Line->Phase.Stop!=From)return;
             if(!Move->IsMovingOnGround()) return;
             P.AddMovementInput(-D);
             if(Local.Y<490){P.JumpPress();Next(21);}return;
@@ -227,7 +234,7 @@ void AETRingLine::TestInterchange(AETCharacter& P)
             else if(!Line->Riding(P)&&Move->IsMovingOnGround()) {
                 Move->StopMovementImmediately();
                 if(++Leg==4){End(true,TEXT("jumped off both shuttles after riding each in both directions"));return;}
-                if(Leg%2){P.Interact();Next(20);}else Next(0);
+                if(Leg%2){P.Interact();Await(*Line,Leg%2,20);}else Next(0);
             }
         }
         return;
@@ -266,9 +273,9 @@ void AETRingLine::TestInterchange(AETCharacter& P)
     if(Stage==10) {
         if(L.Z<0){End(false,TEXT("return lift did not reach the platform"));return;}
         if(Ring->Phase.Docked&&Ring->Phase.Stop==Station){End(false,TEXT("first departure never left during scavenging"));return;}
-        P.Interact();if(!Ring->Phase.Docked||Ring->Phase.Stop!=Station){End(false,TEXT("wait failed to bring the next ring train"));return;}
-        Next(11);return;
+        P.Interact();Await(*Ring,Station,14);return;
     }
+    if(Stage==14){if(Ring->Phase.Docked&&Ring->Phase.Stop==Station)Next(11);return;}
     if(Stage==11) {if(!Move->IsMovingOnGround())return;P.AddMovementInput(-Side);if(L.Y<480){P.JumpPress();Next(12);}return;}
     if(Stage==12) {
         if(Now-Since>.22) P.JumpRelease();

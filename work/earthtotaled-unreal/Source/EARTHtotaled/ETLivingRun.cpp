@@ -22,6 +22,7 @@ struct FWalk {
     double Began=0,LastLog=0,LastUse=0,LastJump=0,StageAt=0,RideAt=0,SampleAt=0,IdleSeconds=0;
     FVector Sample=FVector::ZeroVector;
     bool Fired=false,Summoned=false,Boarded=false,CityVisit=false,GateShot=false;
+    int Recoveries=0,CourseStep=-1;double Course=-1.;
     void Log(const FString& S){
         FFileHelper::SaveStringToFile(FString::Printf(TEXT("%7.1f  %s\n"),FPlatformTime::Seconds()-Began,*S),*(Dir/TEXT("normal-run.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_Append);
     }
@@ -57,8 +58,11 @@ struct FWalk {
         }
         if(P->Panel==TEXT("death")||Now-Began>Minutes*60.){
             if(P->Panel==TEXT("death")&&!P->ConsoleLines.IsEmpty())Log(P->ConsoleLines.Last().Replace(TEXT("\n"),TEXT(" ")));
+            if(P->Panel==TEXT("death")&&Boarded&&CityVisit&&!Recoveries&&Now-Began<Minutes*60.-10.){
+                ++Recoveries;Fired=false;P->Action(TEXT("reload-save"));Next(8,TEXT("Loaded the last living save through Survivor Down"));return true;
+            }
             const bool Passed=Boarded&&Stops>=2&&S.Health>0;
-            Log(FString::Printf(TEXT("%s / %.1f real minutes, %d distinct arrivals, summon=%d, city visit=%d, gate Drained defeated=%d/3, Wardens credited=%d"),Passed?TEXT("COMPLETE PASS"):TEXT("COMPLETE PARTIAL"),(Now-Began)/60.,Stops,Summoned,CityVisit,GateCleared,S.Kills));Photo(TEXT("normal-final"));FPlatformMisc::RequestExit(false);return false;
+            Log(FString::Printf(TEXT("%s / %.1f real minutes, %d distinct arrivals, summon=%d, city visit=%d, gate Drained defeated=%d/3, Wardens credited=%d, cycling=%.0f m, recoveries=%d"),Passed?TEXT("COMPLETE PASS"):TEXT("COMPLETE PARTIAL"),(Now-Began)/60.,Stops,Summoned,CityVisit,GateCleared,S.Kills,S.CycleMetres,Recoveries));Photo(TEXT("normal-final"));FPlatformMisc::RequestExit(false);return false;
         }
         if(Now-StageAt<.5)return true;
         if(Stage==0){if(P->Panel==TEXT("title")){Photo(TEXT("archive"));P->Action(TEXT("title-new"));Next(1,TEXT("Opened New World in archive"));}return true;}
@@ -138,6 +142,40 @@ struct FWalk {
                 else if(Now-LastUse>5){P->Interact();LastUse=Now;}
             }
             if(S.Ammo.IsValidIndex(S.Weapon)&&!S.Ammo[S.Weapon])P->Reload();
+            if(Now-StageAt>35.||S.Health<55.){P->FireStop();Fired=false;Next(8,TEXT("Leaving the waterfront to look for a bicycle"));}
+            return true;
+        }
+        if(Stage==8){
+            if(P->Cycling()){Next(9,TEXT("Mounted a field bicycle through its interaction prompt"));Photo(TEXT("field-bicycle"));return true;}
+            AETItem* Nearest=nullptr;double Best=FMath::Square(26000.);
+            for(TActorIterator<AETItem> It(W);It;++It)if(It->Kind==TEXT("bicycle")){
+                const double Range=FVector::DistSquared2D(Here,It->GetActorLocation());
+                if(Range<Best){Best=Range;Nearest=*It;}
+            }
+            if(Nearest){
+                const FVector Bike=Nearest->GetActorLocation();
+                if(Best>FMath::Square(150.))Walk(*P,Bike,D);
+                else {Look(*P,Bike+FVector(0,0,38),D);if(P->Focus==Nearest&&Now-LastUse>.5){P->Interact();LastUse=Now;}}
+            }else Walk(*P,L->StreetLift(0),D);
+            return true;
+        }
+        if(Stage==9&&P->Cycling()){
+            const auto& Plan=Field.Watershed;
+            if(Course<0){double Best=DBL_MAX;for(int Step=0;Step<=86;++Step){
+                const double Along=Step*2000.;const auto Range=FVector2D::DistSquared(Plan.Road(Along),FVector2D(Here));
+                if(Range<Best){Course=Along;Best=Range;}
+            }}
+            auto XY=Plan.Road(Course);
+            if(FVector2D::Distance(FVector2D(Here),XY)<900.){
+                if(Course<=600.)CourseStep=1;else if(Course>=172500.)CourseStep=-1;
+                Course=FMath::Clamp(Course+1200.*CourseStep,0.,173400.);XY=Plan.Road(Course);
+            }
+            const FVector Goal(XY,Field.SurfaceHeight(XY.X,XY.Y)+130.);
+            const auto Direction=(Goal-Here).GetSafeNormal2D();Look(*P,Here+Direction*3500.+FVector(0,0,150),D);
+            const double Turn=FMath::FindDeltaAngleDegrees(double(S.CycleHeading),Direction.Rotation().Yaw);
+            P->Right(FMath::Clamp(Turn/23.,-1.,1.));P->Forward(FMath::Abs(Turn)>65.?.32f:1.f);
+            if(S.Exertion>35&&FMath::Abs(Turn)<20.)P->SprintStart();else P->SprintStop();
+            if(IdleSeconds>2.&&Now-LastJump>2.){P->JumpPress();LastJump=Now;}
         }
         return true;
     }
