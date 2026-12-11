@@ -7,6 +7,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameViewportClient.h"
+#include "InputKeyEventArgs.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SWindow.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/InputSettings.h"
@@ -55,6 +58,7 @@ struct FWalk {
         for(int I=0;I<3;++I)if(S.Consumed.Contains(FString::Printf(TEXT("watershed-watch-%d"),I)))++GateCleared;
         if(Now-LastLog>=12){
             Log(FString::Printf(TEXT("stage=%d panel=%s at=(%.0f,%.0f,%.0f) health=%.0f water=%.0f ammo=%d gate=%d/3 watch=%d clock=%.1f dock=%d stop=%d feet=%s"),Stage,*P->Panel,P->GetActorLocation().X,P->GetActorLocation().Y,P->GetActorLocation().Z,S.Health,S.Hydration,S.Ammo.IsValidIndex(S.Weapon)?S.Ammo[S.Weapon]:-1,GateCleared,S.WatershedWatch,L->Clock(),L->Phase.Docked,L->Phase.Stop,*GetNameSafe(P->GetMovementBaseObject())));LastLog=Now;
+            if(P->Cycling())Log(FString::Printf(TEXT("bicycle distance=%.1f m speed=%.1f km/h stamina=%.0f"),S.CycleMetres,P->GetVelocity().Size2D()*.036,S.Exertion));
         }
         if(P->Panel==TEXT("death")||Now-Began>Minutes*60.){
             if(P->Panel==TEXT("death")&&!P->ConsoleLines.IsEmpty())Log(P->ConsoleLines.Last().Replace(TEXT("\n"),TEXT(" ")));
@@ -65,7 +69,20 @@ struct FWalk {
             Log(FString::Printf(TEXT("%s / %.1f real minutes, %d distinct arrivals, summon=%d, city visit=%d, gate Drained defeated=%d/3, Wardens credited=%d, cycling=%.0f m, recoveries=%d"),Passed?TEXT("COMPLETE PASS"):TEXT("COMPLETE PARTIAL"),(Now-Began)/60.,Stops,Summoned,CityVisit,GateCleared,S.Kills,S.CycleMetres,Recoveries));Photo(TEXT("normal-final"));FPlatformMisc::RequestExit(false);return false;
         }
         if(Now-StageAt<.5)return true;
-        if(Stage==0){if(P->Panel==TEXT("title")){Photo(TEXT("archive"));P->Action(TEXT("title-new"));Next(1,TEXT("Opened New World in archive"));}return true;}
+        if(Stage==0){
+            if(P->Panel==TEXT("title")){
+                if(FSlateApplication::IsInitialized()){
+                    auto& Slate=FSlateApplication::Get();
+                    const auto Window=GEngine->GameViewport->GetWindow();
+                    if(Window.IsValid()){
+                        Slate.OnApplicationActivationChanged(true);
+                        Slate.ProcessWindowActivatedEvent(FWindowActivateEvent(FWindowActivateEvent::EA_Activate,Window.ToSharedRef()));
+                    }
+                }
+                Photo(TEXT("archive"));P->Action(TEXT("title-new"));Next(1,TEXT("Opened New World in archive"));
+            }
+            return true;
+        }
         if(Stage==1){if(P->Panel==TEXT("title-new")){P->Action(TEXT("title-guide"));P->Action(TEXT("title-create"));Next(2,TEXT("Selected Explore freely and created a world"));}return true;}
         if(Stage==2){if(P->Panel.IsEmpty()&&S.ArrivalStage>0){Next(3,TEXT("Survivor has control at Shelter 09"));Photo(TEXT("shelter"));}return true;}
         if(!P->Panel.IsEmpty()){if(P->Panel!=TEXT("travel")&&P->Panel!=TEXT("arrival")&&Now-LastUse>1.5){P->Pause();LastUse=Now;}return true;}
@@ -176,8 +193,15 @@ struct FWalk {
             }
             const FVector Goal(XY,Field.SurfaceHeight(XY.X,XY.Y)+130.);
             const auto Direction=(Goal-Here).GetSafeNormal2D();Look(*P,Here+Direction*3500.+FVector(0,0,150),D);
-            const double Turn=FMath::FindDeltaAngleDegrees(double(S.CycleHeading),Direction.Rotation().Yaw);
-            P->Right(FMath::Clamp(Turn/23.,-1.,1.));P->Forward(FMath::Abs(Turn)>65.?.32f:1.f);
+            double DesiredHeading=Direction.Rotation().Yaw;
+            if(IdleSeconds>2.)DesiredHeading+=FMath::Fmod(IdleSeconds,12.)<8.?68.:-90.;
+            const double Turn=FMath::FindDeltaAngleDegrees(double(S.CycleHeading),DesiredHeading);
+            // Deliver stick input before the next input pass. The idle keyboard bindings run each frame.
+            auto* VP=W->GetGameViewport();
+            const auto Device=IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+            auto Axis=[&](FKey Key,float Amount){VP->InputAxis(FInputKeyEventArgs(VP->Viewport,Device,Key,Amount,D,1,FPlatformTime::Cycles64()));};
+            Axis(EKeys::Gamepad_LeftX,FMath::Clamp(Turn/23.,-1.,1.));
+            Axis(EKeys::Gamepad_LeftY,FMath::Abs(Turn)>65.?.38f:1.f);
             if(S.Exertion>35&&FMath::Abs(Turn)<20.)P->SprintStart();else P->SprintStop();
             if(IdleSeconds>2.&&Now-LastJump>2.){P->JumpPress();LastJump=Now;}
         }
